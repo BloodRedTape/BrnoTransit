@@ -35,6 +35,7 @@ type GTFSPlanner struct {
 	cache *gtfs.Cache
 	loc   *time.Location
 	data  atomic.Pointer[dataset]
+	walks WalkMatrix
 }
 
 type station struct {
@@ -217,7 +218,7 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 	ti := -1
 	var targets []int32
 	if opts.Destination != nil {
-		base.Destination = d.net.FootpathsFrom(opts.Destination.Lat, opts.Destination.Lon)
+		base.Destination = p.pointWalks(ctx, d, *opts.Destination, false)
 		if len(base.Destination) == 0 {
 			return nil, nil
 		}
@@ -231,7 +232,7 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 	wanted := opts.count()
 	var starts []start
 	if opts.Origin != nil {
-		starts = d.originStarts(*opts.Origin, base)
+		starts = d.originStarts(p.pointWalks(ctx, d, *opts.Origin, true), base)
 	} else {
 		fi, ok := d.lookup(from)
 		if !ok {
@@ -321,10 +322,10 @@ type start struct {
 	found   []raptor.Journey
 }
 
-func (d *dataset) originStarts(p model.Point, base raptor.Options) []start {
+func (d *dataset) originStarts(fps []raptor.Footpath, base raptor.Options) []start {
 	byStation := map[int32]int{}
 	var out []start
-	for _, fp := range d.net.FootpathsFrom(p.Lat, p.Lon) {
+	for _, fp := range fps {
 		si := d.stationOf[fp.To]
 		if si < 0 {
 			continue

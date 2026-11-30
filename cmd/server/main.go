@@ -16,6 +16,7 @@ import (
 	"brnotransport/internal/live"
 	"brnotransport/internal/planner"
 	"brnotransport/internal/shapes"
+	"brnotransport/internal/walking"
 	"brnotransport/internal/web"
 )
 
@@ -31,6 +32,7 @@ func main() {
 	shapesTTL := flag.Duration("shapes-ttl", 7*24*time.Hour, "route geometry cache lifetime")
 	photonURL := flag.String("photon-url", web.DefaultPhotonURL, "Photon place search API, used when no Mapy.cz key is set (empty disables place search)")
 	mapyURL := flag.String("mapy-url", web.DefaultMapyURL, "Mapy.cz suggest API")
+	mapyMatrixURL := flag.String("mapy-matrix-url", walking.DefaultMapyMatrixURL, "Mapy.cz routing matrix API for walk times to and from map points")
 	mapyRouteURL := flag.String("mapy-route-url", web.DefaultMapyRouteURL, "Mapy.cz routing API for drawing walks")
 	mapyKey := flag.String("mapy-key", os.Getenv("MAPY_API_KEY"), "Mapy.cz API key for place search (default $MAPY_API_KEY)")
 	flag.Parse()
@@ -54,6 +56,9 @@ func main() {
 		gp := planner.NewGTFSPlanner(&gtfs.Cache{URL: *feedURL, Path: *cachePath, TTL: *ttl}, loc)
 		if err := gp.Init(ctx); err != nil {
 			log.Fatal(err)
+		}
+		if *mapyKey != "" {
+			gp.SetWalkMatrix(walking.NewMapy(*mapyMatrixURL, *mapyKey))
 		}
 		go gp.Run(ctx)
 		p, stops, names, trips = gp, gp, gp, gp

@@ -12,7 +12,7 @@ const (
 	walkRadiusMeters = 400.0
 	walkSpeed        = 1.3
 	walkDetour       = 1.25
-	minWalkSeconds   = 60
+	MinWalkSeconds   = 60
 )
 
 type Footpath struct {
@@ -57,7 +57,7 @@ func (n *Network) walkBetween(from, to int32) (dur, meters int32) {
 		return 0, 0
 	}
 	d := Distance(n.Feed.Stops[from], n.Feed.Stops[to]) * walkDetour
-	return max(int32(math.Ceil(d/walkSpeed)), minWalkSeconds), int32(math.Round(d))
+	return max(int32(math.Ceil(d/walkSpeed)), MinWalkSeconds), int32(math.Round(d))
 }
 
 func (n *Network) FootpathsFrom(lat, lon float64) []Footpath {
@@ -68,7 +68,7 @@ func (n *Network) FootpathsFrom(lat, lon float64) []Footpath {
 			continue
 		}
 		d := Distance(here, s) * walkDetour
-		out = append(out, Footpath{To: int32(i), Dur: max(int32(math.Ceil(d/walkSpeed)), minWalkSeconds), Meters: int32(math.Round(d))})
+		out = append(out, Footpath{To: int32(i), Dur: max(int32(math.Ceil(d/walkSpeed)), MinWalkSeconds), Meters: int32(math.Round(d))})
 	}
 	return out
 }
@@ -145,8 +145,8 @@ func (n *Network) buildFootpaths() {
 		if minTime > 0 {
 			dur = minTime
 		}
-		if dur < minWalkSeconds {
-			dur = minWalkSeconds
+		if dur < MinWalkSeconds {
+			dur = MinWalkSeconds
 		}
 		n.Footpaths[from] = append(n.Footpaths[from], Footpath{To: to, Dur: dur, Meters: int32(math.Round(d))})
 	}
