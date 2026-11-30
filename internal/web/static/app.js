@@ -33,11 +33,12 @@ function search(stops, query) {
   return hits.slice(0, MAX_SUGGESTIONS).map((h) => h[1].name);
 }
 
+const MAP_OFFER_MAX_STOPS = 3;
+
 function attachAutocomplete(input, stops, fallback) {
   const list = document.getElementById(input.getAttribute("aria-controls"));
-  let items = [];
+  let options = [];
   let active = -1;
-  let offerMap = false;
 
   const close = () => {
     list.hidden = true;
@@ -56,43 +57,36 @@ function attachAutocomplete(input, stops, fallback) {
     close();
   };
 
-  const showMapOffer = (q) => {
-    offerMap = true;
-    const li = document.createElement("li");
-    li.role = "option";
-    li.id = `${list.id}-map`;
-    li.className = "suggest-map";
-    li.textContent = `No such stop. Search “${q}” on the map`;
-    li.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      fallback.go(q);
-    });
-    list.replaceChildren(li);
-    list.hidden = false;
-    input.setAttribute("aria-expanded", "true");
-    highlight(-1);
-  };
-
   const render = () => {
-    items = search(stops, input.value);
-    offerMap = false;
     const q = input.value.trim();
-    if (!items.length && fallback?.enabled() && q.length >= 2) return showMapOffer(q);
+    const names = search(stops, input.value);
+    options = names.map((name) => ({ text: name, stop: name, run: () => choose(name) }));
+    if (fallback?.enabled() && q.length >= 2 && names.length <= MAP_OFFER_MAX_STOPS) {
+      options.push({
+        text: names.length ? `Search “${q}” on the map` : `No such stop. Search “${q}” on the map`,
+        className: "suggest-map",
+        run: () => fallback.go(q),
+      });
+    }
+    const exact = names.length === 1 && options.length === 1 && fold(names[0]) === fold(input.value);
+    if (!options.length || exact) {
+      list.replaceChildren();
+      return close();
+    }
     list.replaceChildren(
-      ...items.map((name, i) => {
+      ...options.map((o, i) => {
         const li = document.createElement("li");
         li.role = "option";
         li.id = `${list.id}-${i}`;
-        li.textContent = name;
+        li.textContent = o.text;
+        if (o.className) li.className = o.className;
         li.addEventListener("mousedown", (e) => {
           e.preventDefault();
-          choose(name);
+          o.run();
         });
         return li;
       }),
     );
-    const exact = items.length === 1 && fold(items[0]) === fold(input.value);
-    if (items.length === 0 || exact) return close();
     list.hidden = false;
     input.setAttribute("aria-expanded", "true");
     highlight(-1);
@@ -102,31 +96,19 @@ function attachAutocomplete(input, stops, fallback) {
   input.addEventListener("focus", () => input.value && render());
   input.addEventListener("blur", close);
   input.addEventListener("keydown", (e) => {
-    if (list.hidden) return;
-    if (offerMap) {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        fallback.go(input.value.trim());
-      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        highlight(0);
-      } else if (e.key === "Escape") {
-        close();
-      }
-      return;
-    }
+    if (list.hidden || !options.length) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      highlight((active + 1) % items.length);
+      highlight((active + 1) % options.length);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      highlight(active <= 0 ? items.length - 1 : active - 1);
-    } else if (e.key === "Enter" || e.key === "Tab") {
-      const pick = active >= 0 ? active : 0;
-      if (items[pick] && (e.key === "Enter" || fold(items[pick]) !== fold(input.value))) {
-        if (e.key === "Enter") e.preventDefault();
-        choose(items[pick]);
-      }
+      highlight(active <= 0 ? options.length - 1 : active - 1);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      options[active >= 0 ? active : 0].run();
+    } else if (e.key === "Tab") {
+      const o = options[active >= 0 ? active : 0];
+      if (o.stop && fold(o.stop) !== fold(input.value)) choose(o.stop);
     } else if (e.key === "Escape") {
       close();
     }
@@ -521,6 +503,13 @@ function initPicker() {
   }
   const input = document.getElementById("pick-dest");
   const confirm = document.getElementById("pick-confirm");
+  const sheet = {
+    title: document.getElementById("sheet-title"),
+    dist: document.getElementById("sheet-dist"),
+    detail: document.getElementById("sheet-detail"),
+    results: document.getElementById("sheet-results"),
+  };
+  const idle = { title: sheet.title.textContent, detail: sheet.detail.textContent };
   const parse = (s) => {
     const [lat, lon] = (s || "").split(",").map(Number);
     return Number.isFinite(lat) && Number.isFinite(lon) && s ? [lon, lat] : null;
@@ -528,6 +517,7 @@ function initPicker() {
   const initial = parse(el.dataset.dest);
   const center = parse(el.dataset.center);
   const origin = parse(el.dataset.origin);
+  const originLabel = el.dataset.originLabel;
 
   let scheme = currentScheme();
   const map = new maplibregl.Map({
@@ -550,25 +540,61 @@ function initPicker() {
 
   const defaultLabel = input.form.querySelector('[name="to"]').value;
   let marker = null;
-  const place = (lngLat, label) => {
+  let chosen = null;
+  let resultCount = 0;
+  let searching = false;
+
+  const renderSheet = () => {
+    if (chosen) {
+      sheet.title.textContent = chosen.name;
+      sheet.detail.textContent = chosen.detail || idle.detail;
+      sheet.dist.textContent = origin ? `${formatDistance(distanceMeters(origin, chosen.lngLat))} ${originLabel}` : "";
+    } else {
+      sheet.title.textContent = searching ? "Searching…" : resultCount ? `${resultCount} ${resultCount === 1 ? "place" : "places"} found` : idle.title;
+      sheet.detail.textContent = resultCount && !searching ? "Tap a pin to choose it." : idle.detail;
+      sheet.dist.textContent = "";
+    }
+    sheet.results.hidden = !resultCount;
+    sheet.results.textContent = `Show list (${resultCount})`;
+    confirm.disabled = !chosen;
+  };
+
+  const place = (lngLat, info) => {
+    const ll = maplibregl.LngLat.convert(lngLat);
     if (!marker) {
       marker = new maplibregl.Marker({ element: endpointMarker("end", defaultLabel), anchor: "bottom-left", offset: [-14, 0] })
-        .setLngLat(lngLat).addTo(map);
+        .setLngLat(ll).addTo(map);
     }
-    marker.setLngLat(lngLat);
-    marker.getElement().querySelector(".mk-label").textContent = label || defaultLabel;
-    const { lng, lat } = maplibregl.LngLat.convert(lngLat);
-    input.value = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-    confirm.disabled = false;
+    marker.setLngLat(ll);
+    marker.getElement().querySelector(".mk-label").textContent = info?.name || defaultLabel;
+    input.value = `${ll.lat.toFixed(5)},${ll.lng.toFixed(5)}`;
+    chosen = { name: info?.name || defaultLabel, detail: info?.detail || "", lngLat: [ll.lng, ll.lat] };
+    renderSheet();
   };
   if (initial) place(initial);
-  map.on("click", (e) => {
-    if (e.originalEvent.target.closest?.(".place-pin")) return;
-    place(e.lngLat);
+  else renderSheet();
+
+  const search = initPlaceSearch(map, origin, {
+    pick: (p) => {
+      place([p.lon, p.lat], p);
+      map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16) });
+    },
+    results: (n) => {
+      resultCount = n;
+      renderSheet();
+    },
+    busy: (on) => {
+      searching = on;
+      renderSheet();
+    },
   });
-  initPlaceSearch(map, origin, (p) => {
-    place([p.lon, p.lat], p.name);
-    map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16) });
+  sheet.results.addEventListener("click", () => search?.showList());
+
+  map.on("click", (e) => {
+    if (search?.consumeTap()) return;
+    if (e.originalEvent.target.closest?.(".place-pin")) return;
+    search?.unmarkChosen();
+    place(e.lngLat);
   });
 }
 
@@ -588,17 +614,21 @@ function formatDistance(m) {
 const PLACE_MIN_CHARS = 2;
 const PLACE_DEBOUNCE_MS = 300;
 
-function initPlaceSearch(map, origin, onPick) {
+function initPlaceSearch(map, origin, on) {
   const input = document.getElementById("place-q");
-  if (!input) return;
-  const box = input.closest(".pick-search");
+  if (!input) return null;
   const list = document.getElementById("place-list");
+  const progress = document.getElementById("search-progress");
   let items = [];
   let pins = [];
   let active = -1;
   let timer = null;
   let seq = 0;
+  let pending = false;
+  let tapDismisses = false;
+  let lastQuery = null;
 
+  const listOpen = () => !list.hidden;
   const close = () => {
     list.hidden = true;
     input.setAttribute("aria-expanded", "false");
@@ -610,16 +640,22 @@ function initPlaceSearch(map, origin, onPick) {
     pins.forEach((m, k) => m.getElement().classList.toggle("active", k === i));
     if (i >= 0 && list.children[i]) list.children[i].scrollIntoView({ block: "nearest" });
   };
+  const setBusy = (value) => {
+    pending = value;
+    progress.hidden = !value;
+    list.classList.toggle("stale", value && items.length > 0);
+    on.busy(value);
+  };
   const clearPins = () => {
     pins.forEach((m) => m.remove());
     pins = [];
   };
+  const markChosen = (p) => pins.forEach((m) => m.getElement().classList.toggle("chosen", m.place === p));
   const choose = (p) => {
-    input.value = p.name;
     close();
     input.blur();
-    clearPins();
-    onPick(p);
+    markChosen(p);
+    on.pick(p);
   };
   const showPins = (places) => {
     clearPins();
@@ -629,52 +665,59 @@ function initPlaceSearch(map, origin, onPick) {
       const el = document.createElement("button");
       el.type = "button";
       el.className = "place-pin";
-      el.title = [p.name, p.detail, p.dist].filter(Boolean).join(" · ");
-      el.setAttribute("aria-label", el.title);
+      el.setAttribute("aria-label", [p.name, p.detail, p.dist].filter(Boolean).join(", "));
       el.addEventListener("click", (e) => {
         e.stopPropagation();
         choose(p);
       });
       bounds.extend([p.lon, p.lat]);
-      return new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(map);
+      const m = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(map);
+      m.place = p;
+      return m;
     });
     if (places.length === 1) map.flyTo({ center: [places[0].lon, places[0].lat], zoom: Math.max(map.getZoom(), 15) });
-    else map.fitBounds(bounds, { padding: 50, maxZoom: 16 });
+    else map.fitBounds(bounds, { padding: 48, maxZoom: 16 });
   };
-  const show = (places, message) => {
-    items = places;
-    list.replaceChildren(...(message
-      ? [Object.assign(document.createElement("li"), { className: "place-empty", textContent: message })]
-      : places.map((p, i) => {
-        const li = document.createElement("li");
-        li.role = "option";
-        li.id = `place-list-${i}`;
-        li.append(p.name);
-        if (p.dist) li.append(Object.assign(document.createElement("span"), { className: "place-dist", textContent: p.dist }));
-        if (p.detail) li.append(Object.assign(document.createElement("span"), { className: "place-detail", textContent: p.detail }));
-        li.addEventListener("mousedown", (e) => {
-          e.preventDefault();
-          choose(p);
-        });
-        li.addEventListener("mouseenter", () => highlight(i));
-        return li;
-      })));
+  const message = (text) => {
+    list.replaceChildren(Object.assign(document.createElement("li"), { className: "place-empty", textContent: text }));
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  };
+  const render = () => {
+    if (!items.length) return message(pending ? "Searching…" : "Nothing found");
+    list.replaceChildren(...items.map((p, i) => {
+      const li = document.createElement("li");
+      li.role = "option";
+      li.id = `place-list-${i}`;
+      li.append(p.name);
+      if (p.dist) li.append(Object.assign(document.createElement("span"), { className: "place-dist", textContent: p.dist }));
+      if (p.detail) li.append(Object.assign(document.createElement("span"), { className: "place-detail", textContent: p.detail }));
+      li.addEventListener("mousedown", (e) => e.preventDefault());
+      li.addEventListener("click", () => choose(p));
+      li.addEventListener("mouseenter", () => highlight(i));
+      return li;
+    }));
     list.hidden = false;
     input.setAttribute("aria-expanded", "true");
     highlight(-1);
   };
 
   const run = async () => {
+    clearTimeout(timer);
     const q = input.value.trim();
     if (q.length < PLACE_MIN_CHARS) {
       seq++;
+      lastQuery = null;
       items = [];
       clearPins();
-      box.classList.remove("busy");
+      setBusy(false);
+      on.results(0);
       return close();
     }
     const id = ++seq;
-    box.classList.add("busy");
+    lastQuery = q;
+    setBusy(true);
+    if (document.activeElement === input && !items.length) message("Searching…");
     try {
       const res = await fetch(`/api/places?${new URLSearchParams({ q })}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -686,12 +729,18 @@ function initPlaceSearch(map, origin, onPick) {
           .sort((a, b) => a.meters - b.meters)
           .map((p) => ({ ...p, dist: formatDistance(p.meters) }));
       }
-      show(places, places.length ? "" : "Nothing found");
+      items = places;
+      setBusy(false);
+      on.results(places.length);
       showPins(places);
+      if (document.activeElement === input || !places.length) render();
     } catch (e) {
-      if (id === seq) show([], "Place search is unavailable right now");
-    } finally {
-      if (id === seq) box.classList.remove("busy");
+      if (id !== seq) return;
+      items = [];
+      setBusy(false);
+      on.results(0);
+      clearPins();
+      message("Place search is unavailable right now");
     }
   };
 
@@ -699,34 +748,45 @@ function initPlaceSearch(map, origin, onPick) {
     clearTimeout(timer);
     timer = setTimeout(run, PLACE_DEBOUNCE_MS);
   });
-  input.addEventListener("focus", () => items.length && show(items, ""));
-  map.on("click", close);
-  if (input.value.trim()) map.once("load", run);
+  input.addEventListener("focus", () => items.length && render());
   input.addEventListener("blur", close);
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      if (!list.hidden && active >= 0 && items[active]) return choose(items[active]);
-      if (!list.hidden && items.length) {
-        close();
-        input.blur();
-        return;
-      }
-      clearTimeout(timer);
-      run();
+      if (listOpen() && active >= 0 && items[active]) return choose(items[active]);
+      close();
+      input.blur();
+      if (input.value.trim() !== lastQuery) run();
       return;
     }
-    if (list.hidden || !items.length) return;
+    if (e.key === "Escape") return close();
+    if (!listOpen() || !items.length) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       highlight((active + 1) % items.length);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       highlight(active <= 0 ? items.length - 1 : active - 1);
-    } else if (e.key === "Escape") {
-      close();
     }
   });
+
+  map.getContainer().addEventListener("pointerdown", () => {
+    tapDismisses = listOpen() || document.activeElement === input;
+  }, true);
+  map.on("click", close);
+  map.on("dragstart", () => input.blur());
+  if (input.value.trim()) run();
+
+  return {
+    showList: () => (items.length ? render() : input.focus()),
+    unmarkChosen: () => markChosen(null),
+    consumeTap: () => {
+      const v = tapDismisses;
+      tapDismisses = false;
+      if (v) input.blur();
+      return v;
+    },
+  };
 }
 
 function showFormError(form, text) {

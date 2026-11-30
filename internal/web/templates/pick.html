@@ -2,28 +2,39 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
 <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
 
-<header class="topbar">
-  <a class="back accent" href="{{.Back}}" aria-label="Back to search">{{template "icon-back"}}</a>
-  <h1>Choose destination</h1>
-</header>
+<div class="picker">
+  <div class="picker-top">
+    <div class="picker-bar">
+      <a class="picker-back accent" href="{{.Back}}" aria-label="Back to search">{{template "icon-back"}}</a>
+      {{if .Search}}
+      <div class="pick-search">
+        <label class="sr-only" for="place-q">Search for a place</label>
+        <input id="place-q" type="search" value="{{.Query}}" placeholder="Search place or address" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-list">
+        <ul class="suggest" id="place-list" role="listbox" hidden></ul>
+      </div>
+      {{else}}
+      <h1 class="picker-title">Choose destination</h1>
+      {{end}}
+    </div>
+    <div class="search-progress" id="search-progress" hidden></div>
+  </div>
 
-{{if .Search}}
-<div class="card pick-search">
-  {{template "icon-search"}}
-  <label class="sr-only" for="place-q">Search for a place</label>
-  <input id="place-q" type="search" value="{{.Query}}" placeholder="Search place or address" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-list">
-  <ul class="suggest" id="place-list" role="listbox" hidden></ul>
+  <div id="pick-map" class="picker-map" data-center="{{.Center}}" data-dest="{{.Dest}}" data-origin="{{.Origin}}" data-origin-label="{{.OriginLabel}}"></div>
+
+  <form class="picker-sheet" method="get" action="{{.Action}}">
+    {{if .From}}<input type="hidden" name="from" value="{{.From}}">{{end}}
+    {{if .Here}}<input type="hidden" name="here" value="{{.Here}}">{{end}}
+    <input type="hidden" name="to" value="{{.DestinationName}}">
+    <input type="hidden" id="pick-dest" name="dest" value="{{.Dest}}">
+    <div class="sheet-info" aria-live="polite">
+      <div class="sheet-head">
+        <span class="sheet-title" id="sheet-title">{{if .Search}}Search for a place or tap the map{{else}}Tap the map to choose your destination{{end}}</span>
+        <span class="sheet-dist" id="sheet-dist"></span>
+      </div>
+      <div class="sheet-detail muted" id="sheet-detail">Stops within 400 m of the point are used.</div>
+      <button type="button" class="sheet-results accent" id="sheet-results" hidden></button>
+    </div>
+    <button type="submit" class="btn-primary" id="pick-confirm"{{if not .Dest}} disabled{{end}}>{{template "icon-search"}}<span>{{if .From}}Search connections{{else}}Use this point{{end}}</span></button>
+  </form>
 </div>
-{{end}}
-<p class="muted pick-hint">{{if .Search}}Search or tap{{else}}Tap{{end}} the map to place your destination. Stops within 400 m of it are used.</p>
-
-<div id="pick-map" class="route-map pick-map" data-center="{{.Center}}" data-dest="{{.Dest}}" data-origin="{{.Origin}}"></div>
-
-<form class="pick-form" method="get" action="{{.Action}}">
-  {{if .From}}<input type="hidden" name="from" value="{{.From}}">{{end}}
-  {{if .Here}}<input type="hidden" name="here" value="{{.Here}}">{{end}}
-  <input type="hidden" name="to" value="{{.DestinationName}}">
-  <input type="hidden" id="pick-dest" name="dest" value="{{.Dest}}">
-  <button type="submit" class="btn-primary" id="pick-confirm"{{if not .Dest}} disabled{{end}}>{{template "icon-pin"}}<span>{{if .From}}Search connections{{else}}Use this point{{end}}</span></button>
-</form>
 {{end}}

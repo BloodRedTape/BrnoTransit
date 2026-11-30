@@ -180,6 +180,7 @@ type StopLocator interface {
 type pickPage struct {
 	Title           string
 	Origin          string
+	OriginLabel     string
 	From            string
 	Here            string
 	Dest            string
@@ -217,10 +218,15 @@ func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 		action = "/search"
 	}
 	origin := here
+	originLabel := ""
+	if here != "" {
+		originLabel = "away"
+	}
 	if origin == "" && from != "" {
 		if loc, ok := s.stops.(StopLocator); ok {
 			if p, ok := loc.StationPoint(from); ok {
 				origin = formatHere(p)
+				originLabel = "from " + from
 			}
 		}
 	}
@@ -231,6 +237,7 @@ func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "pick.html", pickPage{
 		Title:           "Choose destination",
 		Origin:          origin,
+		OriginLabel:     originLabel,
 		From:            from,
 		Here:            here,
 		Dest:            dest,
