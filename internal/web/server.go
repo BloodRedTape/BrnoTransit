@@ -162,6 +162,7 @@ type StopLocator interface {
 
 type pickPage struct {
 	Title        string
+	Save         bool
 	Side         string
 	Other        endpoint
 	Point        string
@@ -180,8 +181,12 @@ func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	from, to := readEndpoint(q, "from"), readEndpoint(q, "to")
 	side, title, cur, other, dir := "to", "Choose destination", to, from, "from "
-	if q.Get("for") == "from" {
+	save := q.Get("for") == "save"
+	switch {
+	case q.Get("for") == "from":
 		side, title, cur, other, dir = "from", "Choose start", from, to, "to "
+	case save:
+		title, cur, other = "Add saved place", endpoint{Side: "to"}, endpoint{Side: "from"}
 	}
 	back := url.Values{}
 	from.set(back)
@@ -209,6 +214,7 @@ func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, http.StatusOK, "pick.html", pickPage{
 		Title:        title,
+		Save:         save,
 		Side:         side,
 		Other:        other,
 		Point:        cur.Point,

@@ -19,7 +19,7 @@
     <div class="search-progress" id="search-progress" hidden></div>
   </div>
 
-  <div id="pick-map" class="picker-map" data-side="{{.Side}}" data-center="{{.Center}}" data-point="{{.Point}}" data-label="{{.Label}}" data-default-label="{{.DefaultLabel}}" data-ref="{{.Ref}}" data-ref-label="{{.RefLabel}}"></div>
+  <div id="pick-map" class="picker-map" data-side="{{.Side}}" data-center="{{.Center}}" data-point="{{.Point}}" data-label="{{.Label}}" data-default-label="{{.DefaultLabel}}" data-ref="{{.Ref}}" data-ref-label="{{.RefLabel}}"{{if .Save}} data-mode="save" data-back="{{.Back}}"{{end}}></div>
 
   <form class="picker-sheet" method="get" action="{{.Action}}">
     {{template "endpoint-fields" .Other}}
@@ -28,12 +28,13 @@
     <div class="sheet-info" aria-live="polite">
       <div class="sheet-head">
         <span class="sheet-title" id="sheet-title">{{if .Search}}Search for a place or tap the map{{else}}Tap the map to choose your {{if eq .Side "from"}}start{{else}}destination{{end}}{{end}}</span>
+        <input class="sheet-name" id="sheet-name" type="text" maxlength="80" enterkeyhint="done" aria-label="Name of the saved place" hidden>
         <span class="sheet-dist" id="sheet-dist"></span>
       </div>
       <div class="sheet-detail muted" id="sheet-detail">Stops within 400 m of the point are used.</div>
       <button type="button" class="sheet-results accent" id="sheet-results" hidden></button>
     </div>
-    <button type="submit" class="btn-primary" id="pick-confirm"{{if not .Point}} disabled{{end}}>{{template "icon-search"}}<span>{{if eq .Action "/search"}}Search connections{{else}}Use this point{{end}}</span></button>
+    <button type="submit" class="btn-primary" id="pick-confirm"{{if not .Point}} disabled{{end}}>{{if .Save}}{{template "icon-heart"}}<span>Save place</span>{{else}}{{template "icon-search"}}<span>{{if eq .Action "/search"}}Search connections{{else}}Use this point{{end}}</span>{{end}}</button>
   </form>
 </div>
 {{end}}

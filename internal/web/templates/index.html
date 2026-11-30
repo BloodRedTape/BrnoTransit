@@ -4,7 +4,7 @@
   <h1>Brno Transit</h1>
 </header>
 
-<form class="card search" action="/search" method="get" autocomplete="off" data-my-location="{{.MyLocation}}"{{if .PlaceSearch}} data-place-search{{end}}>
+<form class="card search" action="/search" method="get" autocomplete="off" data-my-location="{{.MyLocation}}" data-map-point="{{.MapPoint}}"{{if .PlaceSearch}} data-place-search{{end}}>
   {{if .Error}}<p class="form-error" role="alert">{{.Error}}{{if .PickURL}} <a class="accent" href="{{.PickURL}}">Search for it on the map</a>{{end}}</p>{{end}}
   <div class="field">
     <span class="dot dot-hollow" aria-hidden="true"></span>
@@ -12,14 +12,13 @@
     <input id="from" name="from" class="stop-input" placeholder="From" value="{{.From.Stop}}" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-list"{{if .From.IsPoint}} hidden disabled{{end}}>
     <div class="point-chip" id="from-chip"{{if not .From.IsPoint}} hidden{{end}}>
       <span class="chip{{if eq .From.Label .MyLocation}} gps{{end}}">
-        <button type="button" class="chip-body" id="from-chip-edit" aria-label="Change the start point"><span class="chip-icon chip-icon-gps">{{template "icon-locate"}}</span><span class="chip-icon chip-icon-pin">{{template "icon-pin"}}</span><span class="chip-label">{{.From.Label}}</span></button>
+        <button type="button" class="chip-body" id="from-chip-edit" aria-label="Change the start point"><span class="chip-icon chip-icon-gps">{{template "icon-locate"}}</span><span class="chip-icon chip-icon-pin">{{template "icon-pin"}}</span><span class="chip-icon chip-icon-fav">{{template "icon-heart"}}</span><span class="chip-label">{{.From.Label}}</span></button>
       </span>
     </div>
     <button type="button" class="input-clear" id="from-clear" aria-label="Clear From" title="Clear">{{template "icon-close"}}</button>
     <ul class="suggest" id="from-list" role="listbox" hidden></ul>
     <input type="hidden" id="from-point" name="from_point" value="{{.From.Point}}"{{if not .From.IsPoint}} disabled{{end}}>
     <input type="hidden" id="from-label" name="from_label" value="{{.From.Label}}"{{if not .From.IsPoint}} disabled{{end}}>
-    <button type="button" class="swap pick" id="from-pick" aria-label="Choose start on map" title="Choose on map">{{template "icon-pin"}}</button>
   </div>
   <div class="field">
     <span class="dot dot-filled" aria-hidden="true"></span>
@@ -27,16 +26,44 @@
     <input id="to" name="to" class="stop-input" placeholder="To" value="{{.To.Stop}}" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-list"{{if .To.IsPoint}} hidden disabled{{end}}>
     <div class="point-chip" id="to-chip"{{if not .To.IsPoint}} hidden{{end}}>
       <span class="chip{{if eq .To.Label .MyLocation}} gps{{end}}">
-        <button type="button" class="chip-body" id="to-chip-edit" aria-label="Change the destination point"><span class="chip-icon chip-icon-gps">{{template "icon-locate"}}</span><span class="chip-icon chip-icon-pin">{{template "icon-pin"}}</span><span class="chip-label">{{.To.Label}}</span></button>
+        <button type="button" class="chip-body" id="to-chip-edit" aria-label="Change the destination point"><span class="chip-icon chip-icon-gps">{{template "icon-locate"}}</span><span class="chip-icon chip-icon-pin">{{template "icon-pin"}}</span><span class="chip-icon chip-icon-fav">{{template "icon-heart"}}</span><span class="chip-label">{{.To.Label}}</span></button>
       </span>
     </div>
     <button type="button" class="input-clear" id="to-clear" aria-label="Clear To" title="Clear">{{template "icon-close"}}</button>
     <ul class="suggest" id="to-list" role="listbox" hidden></ul>
     <input type="hidden" id="to-point" name="to_point" value="{{.To.Point}}"{{if not .To.IsPoint}} disabled{{end}}>
     <input type="hidden" id="to-label" name="to_label" value="{{.To.Label}}"{{if not .To.IsPoint}} disabled{{end}}>
-    <button type="button" class="swap pick" id="to-pick" aria-label="Choose destination on map" title="Choose on map">{{template "icon-pin"}}</button>
   </div>
   <button type="submit" class="btn-primary search-submit">{{template "icon-search"}}<span class="spinner" aria-hidden="true"></span><span>Search connections</span></button>
   <script id="stops-data" type="application/json">{{.Stops}}</script>
 </form>
+
+<section class="saved search" id="saved" aria-labelledby="saved-title">
+  <div class="saved-head">
+    <h2 class="saved-title" id="saved-title">Saved</h2>
+    <button type="button" class="saved-add-btn accent" id="saved-add">{{template "icon-plus"}}<span>Add</span></button>
+  </div>
+  <div class="card saved-card">
+    <div class="field saved-add" id="saved-add-row" hidden>
+      <span class="saved-icon" aria-hidden="true">{{template "icon-heart"}}</span>
+      <label class="sr-only" for="saved-q">Stop to save</label>
+      <input id="saved-q" class="saved-input" placeholder="Stop name" autocomplete="off" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saved-suggest">
+      <ul class="suggest" id="saved-suggest" role="listbox" hidden></ul>
+      <button type="button" class="input-clear saved-cancel" id="saved-cancel" aria-label="Cancel" title="Cancel">{{template "icon-close"}}</button>
+      <button type="button" class="swap" id="saved-pick" aria-label="Choose a place on the map" title="Choose on map">{{template "icon-pin"}}</button>
+    </div>
+    <ul class="saved-list" id="saved-list"></ul>
+    <p class="saved-empty muted" id="saved-empty">Save stops and places you use often.</p>
+  </div>
+</section>
+
+<div class="action-sheet" id="saved-sheet" hidden>
+  <div class="action-backdrop" data-close></div>
+  <div class="action-panel" role="dialog" aria-modal="true" aria-labelledby="saved-sheet-title">
+    <div class="action-title" id="saved-sheet-title"></div>
+    <button type="button" class="action-item" data-action="start">{{template "icon-start"}}<span>Set as start</span></button>
+    <button type="button" class="action-item" data-action="rename">{{template "icon-edit"}}<span>Rename</span></button>
+    <button type="button" class="action-item danger" data-action="remove">{{template "icon-trash"}}<span>Remove</span></button>
+  </div>
+</div>
 {{end}}

@@ -35,6 +35,76 @@ function search(stops, query) {
 
 const MAP_OFFER_MAX_STOPS = 3;
 
+const HEART_SVG = '<svg class="icon icon-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+const MORE_SVG = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>';
+
+const LOCATE_SVG = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const PIN_SVG = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+const STOP_SVG = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+
+function favDetail(f) {
+  const mapPoint = document.querySelector("[data-map-point]")?.dataset.mapPoint;
+  return [f.stop, f.label].find((d) => d && d !== f.name && d !== mapPoint) || "";
+}
+
+function svgIcon(markup) {
+  const t = document.createElement("template");
+  t.innerHTML = markup;
+  return t.content.firstChild;
+}
+
+const favorites = {
+  KEY: "favorites",
+  normPoint(s) {
+    const [lat, lon] = String(s || "").split(",").map(Number);
+    return Number.isFinite(lat) && Number.isFinite(lon) ? `${lat.toFixed(5)},${lon.toFixed(5)}` : "";
+  },
+  key(f) {
+    return f.point ? `p:${favorites.normPoint(f.point)}` : `s:${fold(f.stop || "")}`;
+  },
+  list() {
+    try {
+      const l = JSON.parse(localStorage.getItem(favorites.KEY));
+      return Array.isArray(l) ? l.filter((f) => f && f.name && (f.point || f.stop)) : [];
+    } catch {
+      return [];
+    }
+  },
+  store(l) {
+    try {
+      localStorage.setItem(favorites.KEY, JSON.stringify(l));
+    } catch {}
+    window.dispatchEvent(new Event("favorites"));
+  },
+  find(f) {
+    const k = favorites.key(f);
+    return favorites.list().find((x) => favorites.key(x) === k) || null;
+  },
+  add(f) {
+    const k = favorites.key(f);
+    favorites.store([...favorites.list().filter((x) => favorites.key(x) !== k), f]);
+  },
+  remove(f) {
+    const k = favorites.key(f);
+    favorites.store(favorites.list().filter((x) => favorites.key(x) !== k));
+  },
+  rename(f, name) {
+    const k = favorites.key(f);
+    favorites.store(favorites.list().map((x) => (favorites.key(x) === k ? { ...x, name } : x)));
+  },
+  matching(q) {
+    const all = favorites.list();
+    if (!q) return all;
+    const fq = fold(q);
+    const words = fq.split(/[\s,.\-()]+/).filter(Boolean);
+    return all.filter((f) => {
+      const name = fold(f.name);
+      const nameWords = name.split(/[\s,.\-()]+/).filter(Boolean);
+      return name.startsWith(fq) || words.every((w) => nameWords.some((nw) => nw.startsWith(w)));
+    });
+  },
+};
+
 function attachAutocomplete(input, stops, extras) {
   const list = document.getElementById(input.getAttribute("aria-controls"));
   let options = [];
@@ -55,22 +125,25 @@ function attachAutocomplete(input, stops, extras) {
   const choose = (name) => {
     input.value = name;
     close();
+    input.dispatchEvent(new Event("change"));
   };
 
   const fallbackOption = () => {
-    const stop = options.find((o) => o.stop);
-    if (stop) return stop;
-    return input.value.trim() ? options.find((o) => !o.locate) : null;
+    if (!input.value.trim()) return null;
+    return options.find((o) => o.stop || o.fav) || options.find((o) => !o.locate);
   };
 
   const render = () => {
     const q = input.value.trim();
+    const favs = extras.favorite ? favorites.matching(q) : [];
+    const favStops = new Set(favs.filter((f) => f.stop).map((f) => fold(f.stop)));
     const names = search(stops, input.value);
     options = [];
     if (extras.locate && !q) {
       options.push({
         text: extras.locate.text,
         className: "suggest-locate",
+        icon: LOCATE_SVG,
         locate: true,
         run: () => {
           close();
@@ -78,16 +151,49 @@ function attachAutocomplete(input, stops, extras) {
         },
       });
     }
-    options.push(...names.map((name) => ({ text: name, stop: name, run: () => choose(name) })));
+    if (extras.pick && !q) {
+      options.push({
+        text: "Choose on map",
+        className: "suggest-map",
+        icon: PIN_SVG,
+        locate: true,
+        run: () => {
+          close();
+          extras.pick();
+        },
+      });
+    }
+    const lead = options.length;
+    options.push(...favs.map((f, i) => ({
+      text: f.name,
+      detail: favDetail(f),
+      className: `suggest-fav${i === 0 && lead ? " group-start" : ""}`,
+      icon: HEART_SVG,
+      fav: f,
+      run: () => {
+        close();
+        extras.favorite(f);
+      },
+    })));
+    const stopOptions = names.filter((name) => !favStops.has(fold(name))).map((name) => ({
+      text: name,
+      stop: name,
+      className: "suggest-stop",
+      icon: STOP_SVG,
+      run: () => choose(name),
+    }));
+    if (options.length && stopOptions.length) stopOptions[0].className += " group-start";
+    options.push(...stopOptions);
     const offerMap = extras.map && q.length >= 2 && names.length <= MAP_OFFER_MAX_STOPS;
     if (offerMap) {
       options.push({
         text: names.length ? `Search “${q}” on the map` : `No such stop. Search “${q}” on the map`,
-        className: "suggest-map",
+        className: `suggest-map${options.length ? " group-start" : ""}`,
+        icon: PIN_SVG,
         run: () => extras.map(q),
       });
     }
-    const exact = names.length === 1 && !offerMap && fold(names[0]) === fold(input.value);
+    const exact = names.length === 1 && !offerMap && !favs.length && fold(names[0]) === fold(input.value);
     if (!options.length || exact) {
       list.replaceChildren();
       return close();
@@ -97,8 +203,13 @@ function attachAutocomplete(input, stops, extras) {
         const li = document.createElement("li");
         li.role = "option";
         li.id = `${list.id}-${i}`;
-        li.textContent = o.text;
         if (o.className) li.className = o.className;
+        const icon = Object.assign(document.createElement("span"), { className: "suggest-icon" });
+        if (o.icon) icon.append(svgIcon(o.icon));
+        const text = Object.assign(document.createElement("span"), { className: "suggest-text" });
+        text.append(Object.assign(document.createElement("span"), { className: "suggest-name", textContent: o.text }));
+        if (o.detail) text.append(Object.assign(document.createElement("span"), { className: "suggest-detail", textContent: o.detail }));
+        li.append(icon, text);
         li.addEventListener("mousedown", (e) => {
           e.preventDefault();
           o.run();
@@ -112,7 +223,7 @@ function attachAutocomplete(input, stops, extras) {
   };
 
   input.addEventListener("input", render);
-  input.addEventListener("focus", () => (input.value || extras.locate) && render());
+  input.addEventListener("focus", () => (input.value || extras.locate || extras.pick || (extras.favorite && favorites.list().length)) && render());
   input.addEventListener("blur", close);
   input.addEventListener("keydown", (e) => {
     if (list.hidden || !options.length) return;
@@ -471,7 +582,6 @@ function initSearchForm() {
   const fields = ["from", "to"].map((side) => endpointField(side, myLocation));
   const geo = initGeolocation(form, fields[0], myLocation);
   for (const f of fields) {
-    f.pick.addEventListener("click", () => openPicker(form, f.side));
     f.edit.addEventListener("click", () => {
       if (geo && f.label() === myLocation) geo.locate(false);
       else openPicker(form, f.side);
@@ -487,8 +597,172 @@ function initSearchForm() {
     attachAutocomplete(f.input, stops, {
       locate: f.side === "from" && geo ? { text: myLocation, run: () => geo.locate(false) } : null,
       map: placeSearch ? (q) => openPicker(form, f.side, q) : null,
+      pick: () => openPicker(form, f.side),
+      favorite: (fav) => applyFavorite(f, fav),
     });
   }
+  initSavedList(form, fields, stops, placeSearch, geo);
+}
+
+function applyFavorite(field, fav) {
+  if (fav.point) {
+    field.setPoint(favorites.normPoint(fav.point), fav.name);
+  } else {
+    field.clear();
+    field.input.value = fav.stop;
+    field.input.dispatchEvent(new Event("change"));
+  }
+}
+
+function initSavedList(form, [from, to], stops, placeSearch, geo) {
+  const section = document.getElementById("saved");
+  if (!section) return;
+  const list = document.getElementById("saved-list");
+  const empty = document.getElementById("saved-empty");
+  const addButton = document.getElementById("saved-add");
+  const addRow = document.getElementById("saved-add-row");
+  const addInput = document.getElementById("saved-q");
+  const sheet = initActionSheet();
+  let adding = false;
+
+  const flash = (field) => {
+    const row = field.input.closest(".field");
+    row.classList.remove("flash");
+    void row.offsetWidth;
+    row.classList.add("flash");
+  };
+
+  const setAdding = (on) => {
+    adding = on;
+    addRow.hidden = !on;
+    addButton.hidden = on;
+    addInput.value = "";
+    render();
+    if (on) addInput.focus();
+  };
+
+  const saveStop = () => {
+    const q = fold(addInput.value);
+    const stop = q && stops.find((s) => s.folded === q);
+    if (!stop) return;
+    favorites.add({ name: stop.name, stop: stop.name });
+    setAdding(false);
+  };
+
+  addButton.addEventListener("click", () => setAdding(true));
+  document.getElementById("saved-cancel").addEventListener("click", () => setAdding(false));
+  document.getElementById("saved-pick").addEventListener("click", () => openPicker(form, "save", addInput.value.trim()));
+  addInput.addEventListener("change", saveStop);
+  addInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") saveStop();
+    else if (e.key === "Escape" && !addInput.value) setAdding(false);
+  });
+  attachAutocomplete(addInput, stops, { map: placeSearch ? (q) => openPicker(form, "save", q) : null });
+
+  const rename = (li, fav) => {
+    const main = li.querySelector(".saved-main");
+    const name = Object.assign(document.createElement("div"), { className: "saved-main editing" });
+    const icon = Object.assign(document.createElement("span"), { className: "saved-icon" });
+    icon.append(svgIcon(HEART_SVG));
+    name.append(icon);
+    main.replaceWith(name);
+    const input = Object.assign(document.createElement("input"), { type: "text", className: "saved-input", value: fav.name, maxLength: 80 });
+    input.setAttribute("aria-label", "Name");
+    let done = false;
+    const commit = (save) => {
+      if (done) return;
+      done = true;
+      const value = input.value.trim();
+      if (save && value && value !== fav.name) favorites.rename(fav, value);
+      else render();
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commit(true);
+      } else if (e.key === "Escape") {
+        commit(false);
+      }
+    });
+    input.addEventListener("blur", () => commit(true));
+    name.append(input);
+    input.focus();
+    input.select();
+  };
+
+  const render = () => {
+    const favs = favorites.list();
+    empty.hidden = favs.length > 0 || adding;
+    list.replaceChildren(...favs.map((fav) => {
+      const li = Object.assign(document.createElement("li"), { className: "saved-item" });
+      const main = Object.assign(document.createElement("button"), { type: "button", className: "saved-main" });
+      const icon = Object.assign(document.createElement("span"), { className: "saved-icon" });
+      icon.append(svgIcon(HEART_SVG));
+      const text = Object.assign(document.createElement("span"), { className: "saved-text" });
+      text.append(Object.assign(document.createElement("span"), { className: "saved-name", textContent: fav.name }));
+      const detail = favDetail(fav);
+      if (detail) text.append(Object.assign(document.createElement("span"), { className: "saved-detail", textContent: detail }));
+      main.append(icon, text);
+      main.setAttribute("aria-label", `Use ${fav.name} as destination`);
+      main.addEventListener("click", () => {
+        applyFavorite(to, fav);
+        flash(to);
+        geo?.locateIfAllowed();
+      });
+      const more = Object.assign(document.createElement("button"), { type: "button", className: "swap saved-more" });
+      more.setAttribute("aria-label", `More actions for ${fav.name}`);
+      more.setAttribute("aria-haspopup", "dialog");
+      more.append(svgIcon(MORE_SVG));
+      more.addEventListener("click", () => sheet.open(fav.name, more, {
+        start: () => {
+          applyFavorite(from, fav);
+          flash(from);
+        },
+        rename: () => rename(li, fav),
+        remove: () => favorites.remove(fav),
+      }));
+      li.append(main, more);
+      return li;
+    }));
+  };
+
+  window.addEventListener("favorites", render);
+  window.addEventListener("storage", (e) => e.key === favorites.KEY && render());
+  window.addEventListener("pageshow", render);
+  render();
+}
+
+function initActionSheet() {
+  const root = document.getElementById("saved-sheet");
+  const title = document.getElementById("saved-sheet-title");
+  let handlers = null;
+  let opener = null;
+  const onKey = (e) => {
+    if (e.key === "Escape") close(true);
+  };
+  const close = (refocus) => {
+    root.hidden = true;
+    handlers = null;
+    document.removeEventListener("keydown", onKey);
+    if (refocus) opener?.focus();
+  };
+  root.addEventListener("click", (e) => {
+    if (e.target.closest("[data-close]")) return close(true);
+    const item = e.target.closest("[data-action]");
+    const run = item && handlers?.[item.dataset.action];
+    close(false);
+    run?.();
+  });
+  return {
+    open(name, from, h) {
+      handlers = h;
+      opener = from;
+      title.textContent = name;
+      root.hidden = false;
+      document.addEventListener("keydown", onKey);
+      root.querySelector("[data-action]").focus();
+    },
+  };
 }
 
 function endpointField(side, myLocation) {
@@ -497,6 +771,13 @@ function endpointField(side, myLocation) {
   const chipLabel = chip.querySelector(".chip-label");
   const point = document.getElementById(`${side}-point`);
   const label = document.getElementById(`${side}-label`);
+  const updateChipIcon = () => {
+    const on = !point.disabled;
+    const gps = on && label.value === myLocation;
+    const chipEl = chip.querySelector(".chip");
+    chipEl.classList.toggle("gps", gps);
+    chipEl.classList.toggle("fav", on && !gps && !!favorites.find({ point: point.value }));
+  };
   const setPoint = (value, text) => {
     const on = !!value;
     point.value = on ? value : "";
@@ -505,14 +786,17 @@ function endpointField(side, myLocation) {
     input.disabled = on;
     if (on) input.value = "";
     chipLabel.textContent = on ? text : "";
-    chip.querySelector(".chip").classList.toggle("gps", on && text === myLocation);
+    updateChipIcon();
     input.hidden = on;
     chip.hidden = !on;
+    input.dispatchEvent(new Event("change"));
   };
+  window.addEventListener("favorites", updateChipIcon);
+  window.addEventListener("pageshow", updateChipIcon);
+  updateChipIcon();
   return {
     side,
     input,
-    pick: document.getElementById(`${side}-pick`),
     edit: document.getElementById(`${side}-chip-edit`),
     isPoint: () => !point.disabled,
     label: () => (point.disabled ? "" : label.value),
@@ -618,11 +902,27 @@ function initPicker() {
     sheet.results.hidden = !resultCount;
     sheet.results.textContent = `Show list (${resultCount})`;
     confirm.disabled = !chosen;
+    if (saveMode) {
+      nameInput.hidden = !chosen;
+      sheet.title.hidden = !!chosen;
+    }
   };
+
+  const saveMode = el.dataset.mode === "save";
+  const nameInput = document.getElementById("sheet-name");
+  if (saveMode) {
+    input.form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!chosen) return;
+      favorites.add({ name: nameInput.value.trim() || chosen.name, point: input.value, label: chosen.name });
+      location.href = el.dataset.back || "/";
+    });
+  }
 
   const place = (lngLat, info) => {
     const ll = maplibregl.LngLat.convert(lngLat);
     const name = info?.name || defaultLabel;
+    if (saveMode) nameInput.value = name;
     if (!marker) {
       marker = isStart
         ? new maplibregl.Marker({ element: endpointMarker("start", name), anchor: "left", offset: [-11, 0] })
@@ -879,7 +1179,7 @@ function initGeolocation(form, from, myLocation) {
     from.input.placeholder = on ? "Locating…" : placeholder;
   };
   const locate = (silent) => {
-    if (busy) return;
+    if (busy && silent) return;
     if (!silent && !from.isPoint()) from.input.value = "";
     setBusy(true, silent);
     navigator.geolocation.getCurrentPosition(
@@ -900,7 +1200,14 @@ function initGeolocation(form, from, myLocation) {
     );
   };
   autoLocate(replaceable, () => locate(true));
-  return { locate };
+  const locateIfAllowed = async () => {
+    if (from.isPoint() || from.input.value.trim()) return;
+    try {
+      const status = await navigator.permissions?.query({ name: "geolocation" });
+      if (status?.state === "granted" && !from.isPoint() && !from.input.value.trim()) locate(false);
+    } catch {}
+  };
+  return { locate, locateIfAllowed };
 }
 
 async function autoLocate(wanted, locate) {
