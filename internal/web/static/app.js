@@ -404,6 +404,7 @@ function initRouteMap() {
   });
   map.touchZoomRotate.disableRotation();
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), "top-right");
   map.on("error", (e) => console.warn("map:", e.error && e.error.message));
 
   map.on("style.load", () => addRouteLayers(map, legs, scheme));
