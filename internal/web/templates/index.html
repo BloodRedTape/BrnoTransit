@@ -9,19 +9,31 @@
   <div class="field">
     <span class="dot dot-hollow" aria-hidden="true"></span>
     <label class="sr-only" for="from">From</label>
-    <input id="from" name="from" class="stop-input" placeholder="From" value="{{.From}}" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-list">
+    <input id="from" name="from" class="stop-input" placeholder="From" value="{{.From}}" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-list"{{if .Here}} hidden{{end}}>
+    <div class="point-chip" id="from-chip"{{if not .Here}} hidden{{end}}>
+      <span class="chip">
+        <span class="chip-body">{{template "icon-locate"}}<span class="chip-label">{{.OriginName}}</span></span>
+        <button type="button" class="chip-clear" id="from-chip-clear" aria-label="Remove my location">{{template "icon-close"}}</button>
+      </span>
+    </div>
     <ul class="suggest" id="from-list" role="listbox" hidden></ul>
     <input type="hidden" id="here" name="here" value="{{.Here}}"{{if not .Here}} disabled{{end}} data-origin-name="{{.OriginName}}">
-    <button type="button" class="swap locate" id="locate" aria-label="Use my location" aria-pressed="{{if .Here}}true{{else}}false{{end}}" hidden>{{template "icon-locate"}}</button>
-    <button type="button" class="swap" id="swap" aria-label="Swap From and To">{{template "icon-swap"}}</button>
+    <button type="button" class="swap locate" id="locate" aria-label="Use my location" title="Use my location" hidden>{{template "icon-locate"}}</button>
+    <button type="button" class="swap" id="swap" aria-label="Swap From and To" title="Swap">{{template "icon-swap"}}</button>
   </div>
   <div class="field">
     <span class="dot dot-filled" aria-hidden="true"></span>
     <label class="sr-only" for="to">To</label>
-    <input id="to" name="to" class="stop-input" placeholder="To" value="{{.To}}" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-list">
+    <input id="to" name="to" class="stop-input" placeholder="To" value="{{.To}}" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-list"{{if .Dest}} hidden{{end}}>
+    <div class="point-chip" id="to-chip"{{if not .Dest}} hidden{{end}}>
+      <span class="chip">
+        <button type="button" class="chip-body" id="to-chip-edit" aria-label="Change the point on the map">{{template "icon-pin"}}<span class="chip-label">{{.DestinationName}}</span></button>
+        <button type="button" class="chip-clear" id="to-chip-clear" aria-label="Remove the point on the map">{{template "icon-close"}}</button>
+      </span>
+    </div>
     <ul class="suggest" id="to-list" role="listbox" hidden></ul>
     <input type="hidden" id="dest" name="dest" value="{{.Dest}}"{{if not .Dest}} disabled{{end}} data-destination-name="{{.DestinationName}}">
-    <button type="button" class="swap pick" id="pick"{{if .PlaceSearch}} data-place-search{{end}} aria-label="Choose destination on map" aria-pressed="{{if .Dest}}true{{else}}false{{end}}">{{template "icon-pin"}}</button>
+    <button type="button" class="swap pick" id="pick"{{if .PlaceSearch}} data-place-search{{end}} aria-label="Choose destination on map" title="Choose on map">{{template "icon-pin"}}</button>
   </div>
   <button type="submit" class="btn-primary">{{template "icon-search"}}<span>Search connections</span></button>
   <script id="stops-data" type="application/json">{{.Stops}}</script>

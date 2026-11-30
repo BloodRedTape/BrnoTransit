@@ -462,23 +462,29 @@ function initPickButton() {
   const dest = document.getElementById("dest");
   const to = document.getElementById("to");
   const destName = dest.dataset.destinationName;
+  const chip = document.getElementById("to-chip");
   const active = () => !dest.disabled;
   const clear = () => {
     if (!active()) return;
     dest.value = "";
     dest.disabled = true;
-    button.setAttribute("aria-pressed", "false");
-    if (to.value === destName) to.value = "";
+    to.value = "";
+    showPointChip(to, chip, false);
   };
-  to.addEventListener("input", () => {
-    if (!active()) return;
-    dest.value = "";
-    dest.disabled = true;
-    button.setAttribute("aria-pressed", "false");
+  document.getElementById("to-chip-clear").addEventListener("click", () => {
+    clear();
+    to.focus();
   });
+  document.getElementById("to-chip-edit").addEventListener("click", () => openPicker(button.form));
   button.addEventListener("click", () => openPicker(button.form));
   return { active, clear };
 }
+
+function showPointChip(input, chip, on) {
+  input.hidden = on;
+  chip.hidden = !on;
+}
+
 
 function openPicker(form, query) {
   const params = new URLSearchParams(new FormData(form));
@@ -804,18 +810,24 @@ function initLocate() {
   const from = document.getElementById("from");
   const originName = here.dataset.originName;
   const active = () => !here.disabled;
+  const chip = document.getElementById("from-chip");
   const set = (value) => {
     here.value = value;
     here.disabled = !value;
-    button.setAttribute("aria-pressed", String(!!value));
+    from.value = value ? originName : "";
+    showPointChip(from, chip, !!value);
+    button.setAttribute("aria-label", value ? "Update my location" : "Use my location");
+    button.title = button.getAttribute("aria-label");
   };
   const clear = () => {
     if (!active()) return;
     set("");
-    if (from.value === originName) from.value = "";
   };
 
-  from.addEventListener("input", () => active() && set(""));
+  document.getElementById("from-chip-clear").addEventListener("click", () => {
+    clear();
+    from.focus();
+  });
   if (!("geolocation" in navigator)) {
     clear();
     return { active, clear };
@@ -829,7 +841,6 @@ function initLocate() {
         if (silent && from.value && from.value !== originName) return;
         const { latitude, longitude } = pos.coords;
         set(`${latitude.toFixed(4)},${longitude.toFixed(4)}`);
-        from.value = originName;
       },
       (err) => {
         button.classList.remove("busy");
@@ -841,14 +852,7 @@ function initLocate() {
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
     );
   };
-  button.addEventListener("click", () => {
-    if (active()) {
-      clear();
-      from.focus();
-      return;
-    }
-    locate(false);
-  });
+  button.addEventListener("click", () => locate(false));
   autoLocate(() => !from.value || active(), () => locate(true));
   return { active, clear };
 }
