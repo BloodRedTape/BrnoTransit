@@ -22,7 +22,7 @@
   --chip-text: #fff;
   --halo: rgba(0, 0, 0, .55);
   --radius: 14px;
-  color-scheme: dark;
+  color-scheme: dark only;
 }
 
 @media (prefers-color-scheme: light) {
@@ -49,7 +49,7 @@
     --chip-border: #d3d3d8;
     --chip-text: #141414;
     --halo: rgba(255, 255, 255, .9);
-    color-scheme: light;
+    color-scheme: light only;
   }
 }
 
