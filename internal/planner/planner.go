@@ -28,6 +28,13 @@ type Options struct {
 	Count        int
 }
 
+func pointLabel(label, fallback string) string {
+	if label = strings.TrimSpace(label); label != "" {
+		return label
+	}
+	return fallback
+}
+
 func (o Options) count() int {
 	if o.Count <= 0 {
 		return DefaultCount

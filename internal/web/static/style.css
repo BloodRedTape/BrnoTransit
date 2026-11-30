@@ -127,7 +127,7 @@ h1 { margin: 0; font-size: 1.6rem; font-weight: 700; }
   cursor: pointer;
 }
 .suggest li:hover, .suggest li[aria-selected="true"] { background: var(--selected); }
-.suggest .suggest-map { color: var(--blue); }
+.suggest .suggest-map, .suggest .suggest-locate { color: var(--blue); }
 
 .search .btn-primary { margin-top: 20px; }
 
@@ -156,6 +156,8 @@ h1 { margin: 0; font-size: 1.6rem; font-weight: 700; }
 }
 button.chip-body { cursor: pointer; }
 .chip-body .icon { width: 20px; height: 20px; }
+.chip-icon { display: inline-flex; }
+.chip.gps .chip-icon-pin, .chip:not(.gps) .chip-icon-gps { display: none; }
 .chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip-clear {
   flex: none;
@@ -179,8 +181,7 @@ button.chip-body { cursor: pointer; }
   border-radius: 8px;
 }
 .swap:hover { background: var(--hover); }
-.locate[hidden] { display: none; }
-.locate.busy { animation: locate-pulse 1s ease-in-out infinite; }
+.field.locating .dot { animation: locate-pulse 1s ease-in-out infinite; }
 @keyframes locate-pulse { 50% { opacity: 0.35; } }
 
 .btn-primary {

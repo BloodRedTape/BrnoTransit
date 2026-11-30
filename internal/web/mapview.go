@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"brnotransport/internal/model"
-	"brnotransport/internal/planner"
 )
 
 const (
@@ -52,27 +51,29 @@ func fallbackURL(token string) string {
 		return "/"
 	}
 	var legs []struct {
-		From string `json:"f"`
-		To   string `json:"t"`
+		From      string `json:"f"`
+		To        string `json:"t"`
+		FromPoint bool   `json:"fp"`
+		ToPoint   bool   `json:"tp"`
 	}
 	if json.Unmarshal(raw, &legs) != nil || len(legs) == 0 {
 		return "/"
 	}
-	from, to := legs[0].From, legs[len(legs)-1].To
-	if from == "" || to == "" {
+	first, last := legs[0], legs[len(legs)-1]
+	if first.From == "" || last.To == "" {
 		return "/"
 	}
-	if from == planner.OriginName || to == planner.DestinationName {
+	if first.FromPoint || last.ToPoint {
 		v := url.Values{}
-		if from != planner.OriginName {
-			v.Set("from", from)
+		if !first.FromPoint {
+			v.Set("from", first.From)
 		}
-		if to != planner.DestinationName {
-			v.Set("to", to)
+		if !last.ToPoint {
+			v.Set("to", last.To)
 		}
 		return "/?" + v.Encode()
 	}
-	return "/search?" + url.Values{"from": {from}, "to": {to}}.Encode()
+	return "/search?" + url.Values{"from": {first.From}, "to": {last.To}}.Encode()
 }
 
 func (m mapSigner) mac(payload []byte) []byte {
@@ -116,6 +117,8 @@ type mapLeg struct {
 	Headsign  string       `json:"h,omitempty"`
 	From      string       `json:"f"`
 	To        string       `json:"t"`
+	FromPoint bool         `json:"fp,omitempty"`
+	ToPoint   bool         `json:"tp,omitempty"`
 	Dep       string       `json:"d"`
 	Arr       string       `json:"a"`
 	Path      [][2]float64 `json:"p"`
@@ -159,7 +162,9 @@ func (m mapSigner) mapURL(j model.Journey, loc *time.Location) string {
 			Headsign:  l.Headsign,
 			From:      l.From.Name,
 			To:        l.To.Name,
-			Dep:       l.Depart.In(loc).Format("15:04"),
+			FromPoint: l.From.ID == "",
+			ToPoint:   l.To.ID == "",
+			Dep:      l.Depart.In(loc).Format("15:04"),
 			Arr:       l.Arrive.In(loc).Format("15:04"),
 		}
 		if !l.IsWalk() && l.TripID != "" {
@@ -216,14 +221,18 @@ func buildMapPage(legs []mapLeg) (mapPage, error) {
 		return mapPage{}, err
 	}
 	first, last := legs[0], legs[len(legs)-1]
-	back := url.Values{"from": {first.From}, "to": {last.To}}
-	if first.Walk && first.From == planner.OriginName {
-		back.Set("here", formatHere(model.Point{Lat: first.Path[0][0], Lon: first.Path[0][1]}))
+	from := endpoint{Side: "from", Stop: first.From}
+	if first.FromPoint {
+		from = endpoint{Side: "from", Point: formatPoint(model.Point{Lat: first.Path[0][0], Lon: first.Path[0][1]}), Label: first.From}
 	}
-	if last.Walk && last.To == planner.DestinationName {
+	to := endpoint{Side: "to", Stop: last.To}
+	if last.ToPoint {
 		end := last.Path[len(last.Path)-1]
-		back.Set("dest", formatHere(model.Point{Lat: end[0], Lon: end[1]}))
+		to = endpoint{Side: "to", Point: formatPoint(model.Point{Lat: end[0], Lon: end[1]}), Label: last.To}
 	}
+	back := url.Values{}
+	from.set(back)
+	to.set(back)
 	p := mapPage{
 		Title:    "Route map",
 		BackURL:  "/search?" + back.Encode(),

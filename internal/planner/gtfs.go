@@ -276,7 +276,7 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 	}
 	out := make([]model.Journey, 0, len(all))
 	for _, j := range all {
-		out = append(out, d.toModel(tt, j, opts))
+		out = append(out, d.toModel(tt, j, opts, pointLabel(from, OriginName), pointLabel(to, DestinationName)))
 	}
 	return out, nil
 }
@@ -659,15 +659,15 @@ func (d *dataset) timetable(t time.Time) *raptor.Timetable {
 	return tt
 }
 
-func (d *dataset) toModel(tt *raptor.Timetable, j raptor.Journey, opts Options) model.Journey {
+func (d *dataset) toModel(tt *raptor.Timetable, j raptor.Journey, opts Options, originName, destName string) model.Journey {
 	feed := d.net.Feed
 	at := func(sec int32) time.Time { return tt.Base.Add(time.Duration(sec) * time.Second) }
 	stop := func(i int32) gtfs.Stop {
 		switch i {
 		case tt.OriginStop():
-			return gtfs.Stop{Name: OriginName, Lat: opts.Origin.Lat, Lon: opts.Origin.Lon}
+			return gtfs.Stop{Name: originName, Lat: opts.Origin.Lat, Lon: opts.Origin.Lon}
 		case tt.DestinationStop():
-			return gtfs.Stop{Name: DestinationName, Lat: opts.Destination.Lat, Lon: opts.Destination.Lon}
+			return gtfs.Stop{Name: destName, Lat: opts.Destination.Lat, Lon: opts.Destination.Lon}
 		}
 		return feed.Stops[i]
 	}

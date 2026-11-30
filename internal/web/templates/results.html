@@ -5,14 +5,12 @@
   <a class="refresh accent" href="{{.RefreshURL}}" aria-label="Refresh connections" title="Refresh">{{template "icon-refresh"}}</a>
 </header>
 
-<p class="route-summary muted">{{.From}} &rarr; {{.To}}</p>
+<p class="route-summary muted">{{.From.Name}} &rarr; {{.To.Name}}</p>
 <div class="results-controls">
   <div class="sort-pill" title="Sort order is fixed">{{template "icon-lock"}}<span>Sorted by: {{.SortedBy}}</span></div>
   <form class="alt-form" method="get" action="/search">
-    <input type="hidden" name="from" value="{{.From}}">
-    <input type="hidden" name="to" value="{{.To}}">
-    {{if .Here}}<input type="hidden" name="here" value="{{.Here}}">{{end}}
-    {{if .Dest}}<input type="hidden" name="dest" value="{{.Dest}}">{{end}}
+    {{template "endpoint-fields" .From}}
+    {{template "endpoint-fields" .To}}
     <input type="hidden" name="n" value="{{.Count}}">
     <label class="switch" title="Also show slightly slower connections that change to a different line">
       <input type="checkbox" name="alt" value="1" role="switch" data-autosubmit{{if .Alternatives}} checked{{end}}>

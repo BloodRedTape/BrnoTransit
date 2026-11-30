@@ -105,73 +105,55 @@ func (s *Server) Handler() http.Handler {
 	return securityHeaders(rateLimit(l.general, mux))
 }
 
+const mapPointLabel = "Point on map"
+
 type indexPage struct {
-	Title           string
-	From            string
-	To              string
-	Here            string
-	Dest            string
-	OriginName      string
-	DestinationName string
-	Error           string
-	PickURL         string
-	PlaceSearch     bool
-	Stops           []string
+	Title       string
+	From        endpoint
+	To          endpoint
+	MyLocation  string
+	MapPoint    string
+	Error       string
+	PickURL     string
+	PlaceSearch bool
+	Stops       []string
 }
 
-func (s *Server) indexData(from, to, here, dest, errMsg string) indexPage {
+func (s *Server) indexData(from, to endpoint, errMsg string) indexPage {
 	names := make([]string, 0, len(s.stops.Stops()))
 	for _, st := range s.stops.Stops() {
 		names = append(names, st.Name)
 	}
-	if here != "" {
-		from = planner.OriginName
-	}
-	if dest != "" {
-		to = planner.DestinationName
-	}
 	return indexPage{
-		Title:           "Brno Transit",
-		From:            from,
-		To:              to,
-		Here:            here,
-		Dest:            dest,
-		OriginName:      planner.OriginName,
-		DestinationName: planner.DestinationName,
-		Error:           errMsg,
-		PlaceSearch:     s.geocoder != nil,
-		Stops:           names,
+		Title:       "Brno Transit",
+		From:        from,
+		To:          to,
+		MyLocation:  planner.OriginName,
+		MapPoint:    mapPointLabel,
+		Error:       errMsg,
+		PlaceSearch: s.geocoder != nil,
+		Stops:       names,
 	}
 }
 
-func (s *Server) unknownDestination(from, to, here, dest string) indexPage {
-	page := s.indexData(from, to, here, dest, "Unknown stop: "+to)
+func (s *Server) unknownStop(from, to endpoint, side string) indexPage {
+	bad, other := to, from
+	if side == "from" {
+		bad, other = from, to
+	}
+	page := s.indexData(from, to, "Unknown stop: "+bad.Stop)
 	if s.geocoder != nil {
-		v := url.Values{"q": {to}}
-		if here != "" {
-			v.Set("here", here)
-		} else if from != "" {
-			v.Set("from", from)
-		}
-		page.Error = "No stop called " + to + "."
+		v := url.Values{"for": {side}, "q": {bad.Stop}}
+		other.set(v)
+		page.Error = "No stop called " + bad.Stop + "."
 		page.PickURL = "/pick?" + v.Encode()
 	}
 	return page
 }
 
-func pointParam(q url.Values, key string) (*model.Point, string) {
-	p, ok := parseHere(q.Get(key))
-	if !ok {
-		return nil, ""
-	}
-	return p, formatHere(*p)
-}
-
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	_, here := pointParam(q, "here")
-	_, dest := pointParam(q, "dest")
-	s.render(w, http.StatusOK, "index.html", s.indexData(q.Get("from"), q.Get("to"), here, dest, ""))
+	s.render(w, http.StatusOK, "index.html", s.indexData(readEndpoint(q, "from"), readEndpoint(q, "to"), ""))
 }
 
 type StopLocator interface {
@@ -179,75 +161,66 @@ type StopLocator interface {
 }
 
 type pickPage struct {
-	Title           string
-	Origin          string
-	OriginLabel     string
-	From            string
-	Here            string
-	Dest            string
-	Center          string
-	Action          string
-	Back            string
-	DestinationName string
-	Search          bool
-	Query           string
+	Title        string
+	Side         string
+	Other        endpoint
+	Point        string
+	Label        string
+	DefaultLabel string
+	Ref          string
+	RefLabel     string
+	Center       string
+	Action       string
+	Back         string
+	Search       bool
+	Query        string
 }
 
 func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	from := strings.TrimSpace(q.Get("from"))
-	_, here := pointParam(q, "here")
-	_, dest := pointParam(q, "dest")
-	if here != "" {
-		from = planner.OriginName
+	from, to := readEndpoint(q, "from"), readEndpoint(q, "to")
+	side, title, cur, other, dir := "to", "Choose destination", to, from, "from "
+	if q.Get("for") == "from" {
+		side, title, cur, other, dir = "from", "Choose start", from, to, "to "
 	}
 	back := url.Values{}
-	if from != "" {
-		back.Set("from", from)
-	}
-	if here != "" {
-		back.Set("here", here)
-	}
-	if to := strings.TrimSpace(q.Get("to")); to != "" {
-		back.Set("to", to)
-	}
-	if dest != "" {
-		back.Set("dest", dest)
-	}
+	from.set(back)
+	to.set(back)
 	action := "/"
-	if from != "" {
+	if !other.Empty() {
 		action = "/search"
 	}
-	origin := here
-	originLabel := ""
-	if here != "" {
-		originLabel = "away"
-	}
-	if origin == "" && from != "" {
+	ref, refLabel := other.Point, ""
+	switch {
+	case other.IsPoint() && other.Label == planner.OriginName:
+		refLabel = "away"
+	case other.IsPoint():
+		refLabel = dir + other.Label
+	case other.Stop != "":
 		if loc, ok := s.stops.(StopLocator); ok {
-			if p, ok := loc.StationPoint(from); ok {
-				origin = formatHere(p)
-				originLabel = "from " + from
+			if p, ok := loc.StationPoint(other.Stop); ok {
+				ref, refLabel = formatPoint(p), dir+other.Stop
 			}
 		}
 	}
-	center := dest
+	center := cur.Point
 	if center == "" {
-		center = origin
+		center = ref
 	}
 	s.render(w, http.StatusOK, "pick.html", pickPage{
-		Title:           "Choose destination",
-		Origin:          origin,
-		OriginLabel:     originLabel,
-		From:            from,
-		Here:            here,
-		Dest:            dest,
-		Center:          center,
-		Action:          action,
-		Back:            "/?" + back.Encode(),
-		DestinationName: planner.DestinationName,
-		Search:          s.geocoder != nil,
-		Query:           placeQuery(q.Get("q")),
+		Title:        title,
+		Side:         side,
+		Other:        other,
+		Point:        cur.Point,
+		Label:        cur.Label,
+		DefaultLabel: mapPointLabel,
+		Ref:          ref,
+		RefLabel:     refLabel,
+		Center:       center,
+		Action:       action,
+		Back:         "/?" + back.Encode(),
+		Search:       s.geocoder != nil,
+		Query:        placeQuery(q.Get("q")),
 	})
 }
 
@@ -261,35 +234,37 @@ func placeQuery(s string) string {
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	from := strings.TrimSpace(q.Get("from"))
-	to := strings.TrimSpace(q.Get("to"))
+	from, to := readEndpoint(q, "from"), readEndpoint(q, "to")
 	alternatives := q.Get("alt") == "1"
 	count := parseCount(q.Get("n"))
-	origin, here := pointParam(q, "here")
-	if origin != nil {
-		from = planner.OriginName
-	}
-	destination, dest := pointParam(q, "dest")
-	if destination != nil {
-		to = planner.DestinationName
-	}
 
-	if msg := s.validate(from, to, origin != nil, destination != nil); msg != "" {
-		page := s.indexData(from, to, here, dest, msg)
-		if _, ok := s.stops.Lookup(to); destination == nil && to != "" && !ok {
-			page = s.unknownDestination(from, to, here, dest)
+	if msg := s.validate(from, to); msg != "" {
+		page := s.indexData(from, to, msg)
+		if s.unknown(to) {
+			page = s.unknownStop(from, to, "to")
+		} else if s.unknown(from) {
+			page = s.unknownStop(from, to, "from")
 		}
 		s.render(w, http.StatusBadRequest, "index.html", page)
 		return
+	}
+	if !from.IsPoint() {
+		st, _ := s.stops.Lookup(from.Stop)
+		from.Stop = st.Name
+	}
+	if !to.IsPoint() {
+		st, _ := s.stops.Lookup(to.Stop)
+		to.Stop = st.Name
 	}
 
 	now := s.now().In(s.loc)
 	ctx, cancel := context.WithTimeout(r.Context(), planTimeout)
 	defer cancel()
-	journeys, err := s.planner.Plan(ctx, from, to, now, planner.Options{Alternatives: alternatives, Origin: origin, Destination: destination, Count: count})
+	opts := planner.Options{Alternatives: alternatives, Origin: from.place(), Destination: to.place(), Count: count}
+	journeys, err := s.planner.Plan(ctx, from.Name(), to.Name(), now, opts)
 	if err != nil {
 		if errors.Is(err, planner.ErrUnknownStop) {
-			s.render(w, http.StatusBadRequest, "index.html", s.indexData(from, to, here, dest, "Unknown stop."))
+			s.render(w, http.StatusBadRequest, "index.html", s.indexData(from, to, "Unknown stop."))
 			return
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -306,31 +281,13 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	SortByEarliestArrival(journeys)
 
-	fromName := planner.OriginName
-	if origin == nil {
-		fromStop, _ := s.stops.Lookup(from)
-		fromName = fromStop.Name
-	}
-	toName := planner.DestinationName
-	if destination == nil {
-		toStop, _ := s.stops.Lookup(to)
-		toName = toStop.Name
-	}
-	back := url.Values{"from": {fromName}, "to": {toName}}
-	if here != "" {
-		back.Set("here", here)
-	}
-	if dest != "" {
-		back.Set("dest", dest)
-	}
+	back := url.Values{}
+	from.set(back)
+	to.set(back)
 	searchURL := func(n int) string {
-		v := url.Values{"from": {fromName}, "to": {toName}, "n": {strconv.Itoa(n)}}
-		if here != "" {
-			v.Set("here", here)
-		}
-		if dest != "" {
-			v.Set("dest", dest)
-		}
+		v := url.Values{"n": {strconv.Itoa(n)}}
+		from.set(v)
+		to.set(v)
 		if alternatives {
 			v.Set("alt", "1")
 		}
@@ -342,10 +299,8 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, http.StatusOK, "results.html", resultsPage{
 		Title:        "Connections found",
-		From:         fromName,
-		To:           toName,
-		Here:         here,
-		Dest:         dest,
+		From:         from,
+		To:           to,
 		BackURL:      "/?" + back.Encode(),
 		SortedBy:     "Fastest arrival",
 		Alternatives: alternatives,
@@ -387,25 +342,33 @@ func (s *Server) handleMap(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "map.html", page)
 }
 
-func (s *Server) validate(from, to string, hasOrigin, hasDest bool) string {
-	if from == "" || to == "" {
+func (s *Server) unknown(e endpoint) bool {
+	if e.IsPoint() || e.Stop == "" {
+		return false
+	}
+	_, ok := s.stops.Lookup(e.Stop)
+	return !ok
+}
+
+func (s *Server) validate(from, to endpoint) string {
+	if from.Empty() || to.Empty() {
 		return "Please enter both stops."
 	}
 	var t model.Stop
-	if !hasDest {
+	if !to.IsPoint() {
 		var ok bool
-		if t, ok = s.stops.Lookup(to); !ok {
-			return "Unknown stop: " + to
+		if t, ok = s.stops.Lookup(to.Stop); !ok {
+			return "Unknown stop: " + to.Stop
 		}
 	}
-	if hasOrigin {
+	if from.IsPoint() {
 		return ""
 	}
-	f, ok := s.stops.Lookup(from)
+	f, ok := s.stops.Lookup(from.Stop)
 	if !ok {
-		return "Unknown stop: " + from
+		return "Unknown stop: " + from.Stop
 	}
-	if hasDest {
+	if to.IsPoint() {
 		return ""
 	}
 	if f.ID == t.ID {

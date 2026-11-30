@@ -35,7 +35,7 @@ function search(stops, query) {
 
 const MAP_OFFER_MAX_STOPS = 3;
 
-function attachAutocomplete(input, stops, fallback) {
+function attachAutocomplete(input, stops, extras) {
   const list = document.getElementById(input.getAttribute("aria-controls"));
   let options = [];
   let active = -1;
@@ -57,18 +57,37 @@ function attachAutocomplete(input, stops, fallback) {
     close();
   };
 
+  const fallbackOption = () => {
+    const stop = options.find((o) => o.stop);
+    if (stop) return stop;
+    return input.value.trim() ? options.find((o) => !o.locate) : null;
+  };
+
   const render = () => {
     const q = input.value.trim();
     const names = search(stops, input.value);
-    options = names.map((name) => ({ text: name, stop: name, run: () => choose(name) }));
-    if (fallback?.enabled() && q.length >= 2 && names.length <= MAP_OFFER_MAX_STOPS) {
+    options = [];
+    if (extras.locate) {
+      options.push({
+        text: extras.locate.text,
+        className: "suggest-locate",
+        locate: true,
+        run: () => {
+          close();
+          extras.locate.run();
+        },
+      });
+    }
+    options.push(...names.map((name) => ({ text: name, stop: name, run: () => choose(name) })));
+    const offerMap = extras.map && q.length >= 2 && names.length <= MAP_OFFER_MAX_STOPS;
+    if (offerMap) {
       options.push({
         text: names.length ? `Search “${q}” on the map` : `No such stop. Search “${q}” on the map`,
         className: "suggest-map",
-        run: () => fallback.go(q),
+        run: () => extras.map(q),
       });
     }
-    const exact = names.length === 1 && options.length === 1 && fold(names[0]) === fold(input.value);
+    const exact = names.length === 1 && !offerMap && fold(names[0]) === fold(input.value);
     if (!options.length || exact) {
       list.replaceChildren();
       return close();
@@ -93,7 +112,7 @@ function attachAutocomplete(input, stops, fallback) {
   };
 
   input.addEventListener("input", render);
-  input.addEventListener("focus", () => input.value && render());
+  input.addEventListener("focus", () => (input.value || extras.locate) && render());
   input.addEventListener("blur", close);
   input.addEventListener("keydown", (e) => {
     if (list.hidden || !options.length) return;
@@ -105,10 +124,12 @@ function attachAutocomplete(input, stops, fallback) {
       highlight(active <= 0 ? options.length - 1 : active - 1);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      options[active >= 0 ? active : 0].run();
+      const o = active >= 0 ? options[active] : fallbackOption();
+      if (o) o.run();
+      else close();
     } else if (e.key === "Tab") {
-      const o = options[active >= 0 ? active : 0];
-      if (o.stop && fold(o.stop) !== fold(input.value)) choose(o.stop);
+      const o = active >= 0 ? options[active] : fallbackOption();
+      if (o?.stop && fold(o.stop) !== fold(input.value)) choose(o.stop);
     } else if (e.key === "Escape") {
       close();
     }
@@ -437,26 +458,64 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   initResults();
   initSearchSubmit();
-  const stops = loadStops();
-  const pickButton = document.getElementById("pick");
-  const mapFallback = pickButton?.hasAttribute("data-place-search") ? {
-    enabled: () => document.getElementById("dest").disabled,
-    go: (q) => openPicker(pickButton.form, q),
-  } : null;
-  document.querySelectorAll(".stop-input").forEach((input) => attachAutocomplete(input, stops, input.id === "to" ? mapFallback : null));
-
-  const swap = document.getElementById("swap");
-  if (!swap) return;
-  const geo = initLocate();
-  const pick = initPickButton();
-  swap.addEventListener("click", () => {
-    const from = document.getElementById("from");
-    const to = document.getElementById("to");
-    geo.clear();
-    pick.clear();
-    [from.value, to.value] = [to.value, from.value];
-  });
+  initSearchForm();
 });
+
+function initSearchForm() {
+  const form = document.querySelector("form.search");
+  if (!form) return;
+  const stops = loadStops();
+  const myLocation = form.dataset.myLocation;
+  const placeSearch = form.hasAttribute("data-place-search");
+  const fields = ["from", "to"].map((side) => endpointField(side, myLocation));
+  const geo = initGeolocation(form, fields[0], myLocation);
+  for (const f of fields) {
+    f.pick.addEventListener("click", () => openPicker(form, f.side));
+    f.edit.addEventListener("click", () => {
+      if (geo && f.label() === myLocation) geo.locate(false);
+      else openPicker(form, f.side);
+    });
+    f.clearButton.addEventListener("click", () => {
+      f.clear();
+      f.input.focus();
+    });
+    attachAutocomplete(f.input, stops, {
+      locate: f.side === "from" && geo ? { text: myLocation, run: () => geo.locate(false) } : null,
+      map: placeSearch ? (q) => openPicker(form, f.side, q) : null,
+    });
+  }
+}
+
+function endpointField(side, myLocation) {
+  const input = document.getElementById(side);
+  const chip = document.getElementById(`${side}-chip`);
+  const chipLabel = chip.querySelector(".chip-label");
+  const point = document.getElementById(`${side}-point`);
+  const label = document.getElementById(`${side}-label`);
+  const setPoint = (value, text) => {
+    const on = !!value;
+    point.value = on ? value : "";
+    label.value = on ? text : "";
+    point.disabled = label.disabled = !on;
+    input.disabled = on;
+    if (on) input.value = "";
+    chipLabel.textContent = on ? text : "";
+    chip.querySelector(".chip").classList.toggle("gps", on && text === myLocation);
+    input.hidden = on;
+    chip.hidden = !on;
+  };
+  return {
+    side,
+    input,
+    pick: document.getElementById(`${side}-pick`),
+    edit: document.getElementById(`${side}-chip-edit`),
+    clearButton: document.getElementById(`${side}-chip-clear`),
+    isPoint: () => !point.disabled,
+    label: () => (point.disabled ? "" : label.value),
+    setPoint,
+    clear: () => setPoint(""),
+  };
+}
 
 function initSearchSubmit() {
   const button = document.querySelector(".search-submit");
@@ -476,41 +535,12 @@ function initSearchSubmit() {
   window.addEventListener("pageshow", () => setBusy(false));
 }
 
-function initPickButton() {
-  const button = document.getElementById("pick");
-  const dest = document.getElementById("dest");
-  const to = document.getElementById("to");
-  const destName = dest.dataset.destinationName;
-  const chip = document.getElementById("to-chip");
-  const active = () => !dest.disabled;
-  const clear = () => {
-    if (!active()) return;
-    dest.value = "";
-    dest.disabled = true;
-    to.value = "";
-    showPointChip(to, chip, false);
-  };
-  document.getElementById("to-chip-clear").addEventListener("click", () => {
-    clear();
-    to.focus();
-  });
-  document.getElementById("to-chip-edit").addEventListener("click", () => openPicker(button.form));
-  button.addEventListener("click", () => openPicker(button.form));
-  return { active, clear };
-}
-
-function showPointChip(input, chip, on) {
-  input.hidden = on;
-  chip.hidden = !on;
-}
-
-
-function openPicker(form, query) {
+function openPicker(form, side, query) {
   const params = new URLSearchParams(new FormData(form));
   for (const [k, v] of [...params]) if (!v) params.delete(k);
+  params.set("for", side);
   if (query) {
-    params.delete("to");
-    params.delete("dest");
+    for (const k of [side, `${side}_point`, `${side}_label`]) params.delete(k);
     params.set("q", query);
   }
   location.href = `/pick?${params}`;
@@ -526,7 +556,8 @@ function initPicker() {
     el.classList.add("map-error");
     return;
   }
-  const input = document.getElementById("pick-dest");
+  const input = document.getElementById("pick-point");
+  const labelInput = document.getElementById("pick-label");
   const confirm = document.getElementById("pick-confirm");
   const sheet = {
     title: document.getElementById("sheet-title"),
@@ -539,10 +570,11 @@ function initPicker() {
     const [lat, lon] = (s || "").split(",").map(Number);
     return Number.isFinite(lat) && Number.isFinite(lon) && s ? [lon, lat] : null;
   };
-  const initial = parse(el.dataset.dest);
+  const initial = parse(el.dataset.point);
   const center = parse(el.dataset.center);
-  const origin = parse(el.dataset.origin);
-  const originLabel = el.dataset.originLabel;
+  const origin = parse(el.dataset.ref);
+  const originLabel = el.dataset.refLabel;
+  const isStart = el.dataset.side === "from";
 
   let scheme = currentScheme();
   const map = new maplibregl.Map({
@@ -563,7 +595,7 @@ function initPicker() {
     map.setStyle(MAP_STYLES[scheme]);
   });
 
-  const defaultLabel = input.form.querySelector('[name="to"]').value;
+  const defaultLabel = el.dataset.defaultLabel;
   let marker = null;
   let chosen = null;
   let resultCount = 0;
@@ -586,17 +618,21 @@ function initPicker() {
 
   const place = (lngLat, info) => {
     const ll = maplibregl.LngLat.convert(lngLat);
+    const name = info?.name || defaultLabel;
     if (!marker) {
-      marker = new maplibregl.Marker({ element: endpointMarker("end", defaultLabel), anchor: "bottom-left", offset: [-14, 0] })
-        .setLngLat(ll).addTo(map);
+      marker = isStart
+        ? new maplibregl.Marker({ element: endpointMarker("start", name), anchor: "left", offset: [-11, 0] })
+        : new maplibregl.Marker({ element: endpointMarker("end", name), anchor: "bottom-left", offset: [-14, 0] });
+      marker.setLngLat(ll).addTo(map);
     }
     marker.setLngLat(ll);
-    marker.getElement().querySelector(".mk-label").textContent = info?.name || defaultLabel;
+    marker.getElement().querySelector(".mk-label").textContent = name;
     input.value = `${ll.lat.toFixed(5)},${ll.lng.toFixed(5)}`;
-    chosen = { name: info?.name || defaultLabel, detail: info?.detail || "", lngLat: [ll.lng, ll.lat] };
+    labelInput.value = name;
+    chosen = { name, detail: info?.detail || "", lngLat: [ll.lng, ll.lat] };
     renderSheet();
   };
-  if (initial) place(initial);
+  if (initial) place(initial, { name: el.dataset.label });
   else renderSheet();
 
   const search = initPlaceSearch(map, origin, {
@@ -823,57 +859,44 @@ function showFormError(form, text) {
   el.textContent = text;
 }
 
-function initLocate() {
-  const button = document.getElementById("locate");
-  const here = document.getElementById("here");
-  const from = document.getElementById("from");
-  const originName = here.dataset.originName;
-  const active = () => !here.disabled;
-  const chip = document.getElementById("from-chip");
-  const set = (value) => {
-    here.value = value;
-    here.disabled = !value;
-    from.value = value ? originName : "";
-    showPointChip(from, chip, !!value);
-    button.setAttribute("aria-label", value ? "Update my location" : "Use my location");
-    button.title = button.getAttribute("aria-label");
-  };
-  const clear = () => {
-    if (!active()) return;
-    set("");
-  };
-
-  document.getElementById("from-chip-clear").addEventListener("click", () => {
-    clear();
-    from.focus();
-  });
+function initGeolocation(form, from, myLocation) {
   if (!("geolocation" in navigator)) {
-    clear();
-    return { active, clear };
+    if (from.label() === myLocation) from.clear();
+    return null;
   }
-  button.hidden = false;
+  const field = from.input.closest(".field");
+  const placeholder = from.input.placeholder;
+  const replaceable = () => (!from.isPoint() && !from.input.value.trim()) || from.label() === myLocation;
+  let busy = false;
+  const setBusy = (on, silent) => {
+    busy = on;
+    if (silent) return;
+    field.classList.toggle("locating", on);
+    from.input.placeholder = on ? "Locating…" : placeholder;
+  };
   const locate = (silent) => {
-    button.classList.add("busy");
+    if (busy) return;
+    if (!silent && !from.isPoint()) from.input.value = "";
+    setBusy(true, silent);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        button.classList.remove("busy");
-        if (silent && from.value && from.value !== originName) return;
+        setBusy(false, silent);
+        if (silent && !replaceable()) return;
         const { latitude, longitude } = pos.coords;
-        set(`${latitude.toFixed(4)},${longitude.toFixed(4)}`);
+        from.setPoint(`${latitude.toFixed(4)},${longitude.toFixed(4)}`, myLocation);
       },
       (err) => {
-        button.classList.remove("busy");
+        setBusy(false, silent);
         if (silent) return;
-        showFormError(from.form, err.code === err.PERMISSION_DENIED
+        showFormError(form, err.code === err.PERMISSION_DENIED
           ? "Location access is blocked. Allow it in the browser settings."
           : "Could not get your location. Try again.");
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
     );
   };
-  button.addEventListener("click", () => locate(false));
-  autoLocate(() => !from.value || active(), () => locate(true));
-  return { active, clear };
+  autoLocate(replaceable, () => locate(true));
+  return { locate };
 }
 
 async function autoLocate(wanted, locate) {

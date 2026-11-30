@@ -74,14 +74,14 @@ func (m *MockPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 	}
 	src, ok := m.stops.Lookup(from)
 	if opts.Origin != nil {
-		src, ok = model.Stop{ID: "origin", Name: OriginName}, true
+		src, ok = model.Stop{Name: pointLabel(from, OriginName)}, true
 	}
 	if !ok {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownStop, from)
 	}
 	dst, ok := m.stops.Lookup(to)
 	if opts.Destination != nil {
-		dst, ok = model.Stop{ID: "destination", Name: DestinationName}, true
+		dst, ok = model.Stop{Name: pointLabel(to, DestinationName)}, true
 	}
 	if !ok {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownStop, to)

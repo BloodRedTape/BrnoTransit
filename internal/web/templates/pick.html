@@ -13,28 +13,27 @@
         <ul class="suggest" id="place-list" role="listbox" hidden></ul>
       </div>
       {{else}}
-      <h1 class="picker-title">Choose destination</h1>
+      <h1 class="picker-title">{{.Title}}</h1>
       {{end}}
     </div>
     <div class="search-progress" id="search-progress" hidden></div>
   </div>
 
-  <div id="pick-map" class="picker-map" data-center="{{.Center}}" data-dest="{{.Dest}}" data-origin="{{.Origin}}" data-origin-label="{{.OriginLabel}}"></div>
+  <div id="pick-map" class="picker-map" data-side="{{.Side}}" data-center="{{.Center}}" data-point="{{.Point}}" data-label="{{.Label}}" data-default-label="{{.DefaultLabel}}" data-ref="{{.Ref}}" data-ref-label="{{.RefLabel}}"></div>
 
   <form class="picker-sheet" method="get" action="{{.Action}}">
-    {{if .From}}<input type="hidden" name="from" value="{{.From}}">{{end}}
-    {{if .Here}}<input type="hidden" name="here" value="{{.Here}}">{{end}}
-    <input type="hidden" name="to" value="{{.DestinationName}}">
-    <input type="hidden" id="pick-dest" name="dest" value="{{.Dest}}">
+    {{template "endpoint-fields" .Other}}
+    <input type="hidden" id="pick-point" name="{{.Side}}_point" value="{{.Point}}">
+    <input type="hidden" id="pick-label" name="{{.Side}}_label" value="{{.Label}}">
     <div class="sheet-info" aria-live="polite">
       <div class="sheet-head">
-        <span class="sheet-title" id="sheet-title">{{if .Search}}Search for a place or tap the map{{else}}Tap the map to choose your destination{{end}}</span>
+        <span class="sheet-title" id="sheet-title">{{if .Search}}Search for a place or tap the map{{else}}Tap the map to choose your {{if eq .Side "from"}}start{{else}}destination{{end}}{{end}}</span>
         <span class="sheet-dist" id="sheet-dist"></span>
       </div>
       <div class="sheet-detail muted" id="sheet-detail">Stops within 400 m of the point are used.</div>
       <button type="button" class="sheet-results accent" id="sheet-results" hidden></button>
     </div>
-    <button type="submit" class="btn-primary" id="pick-confirm"{{if not .Dest}} disabled{{end}}>{{template "icon-search"}}<span>{{if .From}}Search connections{{else}}Use this point{{end}}</span></button>
+    <button type="submit" class="btn-primary" id="pick-confirm"{{if not .Point}} disabled{{end}}>{{template "icon-search"}}<span>{{if eq .Action "/search"}}Search connections{{else}}Use this point{{end}}</span></button>
   </form>
 </div>
 {{end}}

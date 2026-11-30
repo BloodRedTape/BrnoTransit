@@ -23,3 +23,5 @@
 <script src="{{asset "app.js"}}" defer></script>
 </body>
 </html>{{end}}
+
+{{define "endpoint-fields"}}{{if .IsPoint}}<input type="hidden" name="{{.Side}}_point" value="{{.Point}}"><input type="hidden" name="{{.Side}}_label" value="{{.Label}}">{{else if .Stop}}<input type="hidden" name="{{.Side}}" value="{{.Stop}}">{{end}}{{end}}

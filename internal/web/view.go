@@ -33,10 +33,8 @@ func SortByEarliestArrival(js []model.Journey) {
 
 type resultsPage struct {
 	Title        string
-	From         string
-	To           string
-	Here         string
-	Dest         string
+	From         endpoint
+	To           endpoint
 	BackURL      string
 	SortedBy     string
 	Alternatives bool
