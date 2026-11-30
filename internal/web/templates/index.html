@@ -13,9 +13,9 @@
     <div class="point-chip" id="from-chip"{{if not .From.IsPoint}} hidden{{end}}>
       <span class="chip{{if eq .From.Label .MyLocation}} gps{{end}}">
         <button type="button" class="chip-body" id="from-chip-edit" aria-label="Change the start point"><span class="chip-icon chip-icon-gps">{{template "icon-locate"}}</span><span class="chip-icon chip-icon-pin">{{template "icon-pin"}}</span><span class="chip-label">{{.From.Label}}</span></button>
-        <button type="button" class="chip-clear" id="from-chip-clear" aria-label="Remove the start point">{{template "icon-close"}}</button>
       </span>
     </div>
+    <button type="button" class="input-clear" id="from-clear" aria-label="Clear From" title="Clear">{{template "icon-close"}}</button>
     <ul class="suggest" id="from-list" role="listbox" hidden></ul>
     <input type="hidden" id="from-point" name="from_point" value="{{.From.Point}}"{{if not .From.IsPoint}} disabled{{end}}>
     <input type="hidden" id="from-label" name="from_label" value="{{.From.Label}}"{{if not .From.IsPoint}} disabled{{end}}>
@@ -28,9 +28,9 @@
     <div class="point-chip" id="to-chip"{{if not .To.IsPoint}} hidden{{end}}>
       <span class="chip{{if eq .To.Label .MyLocation}} gps{{end}}">
         <button type="button" class="chip-body" id="to-chip-edit" aria-label="Change the destination point"><span class="chip-icon chip-icon-gps">{{template "icon-locate"}}</span><span class="chip-icon chip-icon-pin">{{template "icon-pin"}}</span><span class="chip-label">{{.To.Label}}</span></button>
-        <button type="button" class="chip-clear" id="to-chip-clear" aria-label="Remove the destination point">{{template "icon-close"}}</button>
       </span>
     </div>
+    <button type="button" class="input-clear" id="to-clear" aria-label="Clear To" title="Clear">{{template "icon-close"}}</button>
     <ul class="suggest" id="to-list" role="listbox" hidden></ul>
     <input type="hidden" id="to-point" name="to_point" value="{{.To.Point}}"{{if not .To.IsPoint}} disabled{{end}}>
     <input type="hidden" id="to-label" name="to_label" value="{{.To.Label}}"{{if not .To.IsPoint}} disabled{{end}}>

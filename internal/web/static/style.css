@@ -139,6 +139,18 @@ h1 { margin: 0; font-size: 1.6rem; font-weight: 700; }
   padding: 14px 0;
 }
 .search input::placeholder { color: var(--muted); }
+.input-clear {
+  flex: none;
+  display: inline-grid; place-items: center;
+  width: 36px; height: 36px; padding: 0;
+  background: transparent; border: 0; color: var(--muted);
+  border-radius: 50%;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.input-clear .icon { width: 18px; height: 18px; }
+.input-clear:hover { background: var(--hover); color: var(--text); }
+.stop-input:not([hidden]):placeholder-shown ~ .input-clear { display: none; }
 .point-chip { flex: 1; min-width: 0; display: flex; align-items: center; padding: 10px 0; }
 .point-chip[hidden] { display: none; }
 .chip {
@@ -149,26 +161,17 @@ h1 { margin: 0; font-size: 1.6rem; font-weight: 700; }
 }
 .chip-body {
   display: inline-flex; align-items: center; gap: 8px;
-  min-width: 0; padding: 8px 4px 8px 12px;
+  min-width: 0; padding: 8px 14px 8px 12px;
   background: transparent; border: 0; color: inherit;
   font: inherit; font-size: 1.05rem; font-weight: 600;
-  border-radius: 999px 0 0 999px;
+  border-radius: 999px;
 }
 button.chip-body { cursor: pointer; }
 .chip-body .icon { width: 20px; height: 20px; }
 .chip-icon { display: inline-flex; }
 .chip.gps .chip-icon-pin, .chip:not(.gps) .chip-icon-gps { display: none; }
 .chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chip-clear {
-  flex: none;
-  display: inline-grid; place-items: center;
-  width: 40px; height: 40px;
-  background: transparent; border: 0; color: inherit;
-  border-radius: 50%;
-  cursor: pointer;
-}
-.chip-clear .icon { width: 18px; height: 18px; }
-.chip-clear:hover, button.chip-body:hover { background: var(--hover); }
+button.chip-body:hover { background: var(--hover); }
 .search input:focus-visible { box-shadow: inset 0 -2px 0 var(--blue); }
 
 .dot { width: 22px; height: 22px; border-radius: 50%; flex: none; }

@@ -67,7 +67,7 @@ function attachAutocomplete(input, stops, extras) {
     const q = input.value.trim();
     const names = search(stops, input.value);
     options = [];
-    if (extras.locate) {
+    if (extras.locate && !q) {
       options.push({
         text: extras.locate.text,
         className: "suggest-locate",
@@ -476,9 +476,13 @@ function initSearchForm() {
       if (geo && f.label() === myLocation) geo.locate(false);
       else openPicker(form, f.side);
     });
-    f.clearButton.addEventListener("click", () => {
-      f.clear();
+    const clearButton = document.getElementById(`${f.side}-clear`);
+    clearButton.addEventListener("mousedown", (e) => e.preventDefault());
+    clearButton.addEventListener("click", () => {
+      if (f.isPoint()) f.clear();
+      f.input.value = "";
       f.input.focus();
+      f.input.dispatchEvent(new Event("input"));
     });
     attachAutocomplete(f.input, stops, {
       locate: f.side === "from" && geo ? { text: myLocation, run: () => geo.locate(false) } : null,
@@ -510,7 +514,6 @@ function endpointField(side, myLocation) {
     input,
     pick: document.getElementById(`${side}-pick`),
     edit: document.getElementById(`${side}-chip-edit`),
-    clearButton: document.getElementById(`${side}-chip-clear`),
     isPoint: () => !point.disabled,
     label: () => (point.disabled ? "" : label.value),
     setPoint,
