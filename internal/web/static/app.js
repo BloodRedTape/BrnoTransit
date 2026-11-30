@@ -502,19 +502,163 @@ function initPicker() {
     map.setStyle(MAP_STYLES[scheme]);
   });
 
+  const defaultLabel = input.form.querySelector('[name="to"]').value;
   let marker = null;
-  const place = (lngLat) => {
+  const place = (lngLat, label) => {
     if (!marker) {
-      marker = new maplibregl.Marker({ element: endpointMarker("end", input.form.querySelector('[name="to"]').value), anchor: "bottom-left", offset: [-14, 0] })
+      marker = new maplibregl.Marker({ element: endpointMarker("end", defaultLabel), anchor: "bottom-left", offset: [-14, 0] })
         .setLngLat(lngLat).addTo(map);
     }
     marker.setLngLat(lngLat);
+    marker.getElement().querySelector(".mk-label").textContent = label || defaultLabel;
     const { lng, lat } = maplibregl.LngLat.convert(lngLat);
     input.value = `${lat.toFixed(5)},${lng.toFixed(5)}`;
     confirm.disabled = false;
   };
   if (initial) place(initial);
-  map.on("click", (e) => place(e.lngLat));
+  map.on("click", (e) => {
+    if (e.originalEvent.target.closest?.(".place-pin")) return;
+    place(e.lngLat);
+  });
+  initPlaceSearch(map, (p) => {
+    place([p.lon, p.lat], p.name);
+    map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16) });
+  });
+}
+
+const PLACE_MIN_CHARS = 2;
+const PLACE_DEBOUNCE_MS = 300;
+
+function initPlaceSearch(map, onPick) {
+  const input = document.getElementById("place-q");
+  if (!input) return;
+  const box = input.closest(".pick-search");
+  const list = document.getElementById("place-list");
+  let items = [];
+  let pins = [];
+  let active = -1;
+  let timer = null;
+  let seq = 0;
+
+  const close = () => {
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    active = -1;
+  };
+  const highlight = (i) => {
+    active = i;
+    [...list.children].forEach((li, k) => li.setAttribute("aria-selected", String(k === i)));
+    pins.forEach((m, k) => m.getElement().classList.toggle("active", k === i));
+    if (i >= 0 && list.children[i]) list.children[i].scrollIntoView({ block: "nearest" });
+  };
+  const clearPins = () => {
+    pins.forEach((m) => m.remove());
+    pins = [];
+  };
+  const choose = (p) => {
+    input.value = p.name;
+    close();
+    input.blur();
+    clearPins();
+    onPick(p);
+  };
+  const showPins = (places) => {
+    clearPins();
+    if (!places.length) return;
+    const bounds = new maplibregl.LngLatBounds();
+    pins = places.map((p) => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "place-pin";
+      el.title = p.detail ? `${p.name} · ${p.detail}` : p.name;
+      el.setAttribute("aria-label", el.title);
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        choose(p);
+      });
+      bounds.extend([p.lon, p.lat]);
+      return new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(map);
+    });
+    if (places.length === 1) map.flyTo({ center: [places[0].lon, places[0].lat], zoom: Math.max(map.getZoom(), 15) });
+    else map.fitBounds(bounds, { padding: 50, maxZoom: 16 });
+  };
+  const show = (places, message) => {
+    items = places;
+    list.replaceChildren(...(message
+      ? [Object.assign(document.createElement("li"), { className: "place-empty", textContent: message })]
+      : places.map((p, i) => {
+        const li = document.createElement("li");
+        li.role = "option";
+        li.id = `place-list-${i}`;
+        li.append(p.name);
+        if (p.detail) li.append(Object.assign(document.createElement("span"), { className: "place-detail", textContent: p.detail }));
+        li.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          choose(p);
+        });
+        li.addEventListener("mouseenter", () => highlight(i));
+        return li;
+      })));
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    highlight(-1);
+  };
+
+  const run = async () => {
+    const q = input.value.trim();
+    if (q.length < PLACE_MIN_CHARS) {
+      seq++;
+      items = [];
+      clearPins();
+      box.classList.remove("busy");
+      return close();
+    }
+    const id = ++seq;
+    box.classList.add("busy");
+    try {
+      const res = await fetch(`/api/places?${new URLSearchParams({ q })}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const places = await res.json();
+      if (id !== seq) return;
+      show(places, places.length ? "" : "Nothing found");
+      showPins(places);
+    } catch (e) {
+      if (id === seq) show([], "Place search is unavailable right now");
+    } finally {
+      if (id === seq) box.classList.remove("busy");
+    }
+  };
+
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(run, PLACE_DEBOUNCE_MS);
+  });
+  input.addEventListener("focus", () => items.length && show(items, ""));
+  input.addEventListener("blur", close);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (!list.hidden && active >= 0 && items[active]) return choose(items[active]);
+      if (!list.hidden && items.length) {
+        close();
+        input.blur();
+        return;
+      }
+      clearTimeout(timer);
+      run();
+      return;
+    }
+    if (list.hidden || !items.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      highlight((active + 1) % items.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      highlight(active <= 0 ? items.length - 1 : active - 1);
+    } else if (e.key === "Escape") {
+      close();
+    }
+  });
 }
 
 function showFormError(form, text) {

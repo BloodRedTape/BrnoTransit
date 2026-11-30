@@ -29,6 +29,9 @@ func main() {
 	shapesURL := flag.String("shapes-url", shapes.DefaultURL, "route geometry GeoJSON (empty disables real route shapes)")
 	shapesPath := flag.String("shapes-cache", "data/routes.geojson", "path of the cached route geometry")
 	shapesTTL := flag.Duration("shapes-ttl", 7*24*time.Hour, "route geometry cache lifetime")
+	photonURL := flag.String("photon-url", web.DefaultPhotonURL, "Photon place search API, used when no Mapy.cz key is set (empty disables place search)")
+	mapyURL := flag.String("mapy-url", web.DefaultMapyURL, "Mapy.cz suggest API")
+	mapyKey := flag.String("mapy-key", os.Getenv("MAPY_API_KEY"), "Mapy.cz API key for place search (default $MAPY_API_KEY)")
 	flag.Parse()
 
 	loc, err := time.LoadLocation("Europe/Prague")
@@ -67,6 +70,12 @@ func main() {
 			go store.Run(ctx)
 			srv.SetShapes(store)
 		}
+	}
+	switch {
+	case *mapyKey != "":
+		srv.SetMapyGeocoder(*mapyURL, *mapyKey)
+	case *photonURL != "":
+		srv.SetPhotonGeocoder(*photonURL)
 	}
 	if *liveURL != "" {
 		tracker := live.NewTracker(*liveURL)

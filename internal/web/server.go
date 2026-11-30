@@ -43,6 +43,7 @@ type Server struct {
 	stopNames StopNamer
 	trips     TripResolver
 	shapes    ShapeProvider
+	geocoder  *geocoder
 }
 
 type ShapeProvider interface {
@@ -92,6 +93,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /search", l.heavyWork(http.HandlerFunc(s.handleSearch)))
 	mux.Handle("GET /map", l.heavyWork(http.HandlerFunc(s.handleMap)))
 	mux.HandleFunc("GET /pick", s.handlePick)
+	mux.Handle("GET /api/places", rateLimit(l.api, http.HandlerFunc(s.handlePlaces)))
 	mux.HandleFunc("GET /offline", s.handleOffline)
 	mux.Handle("GET /api/vehicles", rateLimit(l.api, http.HandlerFunc(s.handleVehicles)))
 	mux.Handle("GET /api/vehicles/stream", l.stream(http.HandlerFunc(s.handleVehicleStream)))
@@ -162,6 +164,7 @@ type pickPage struct {
 	Action          string
 	Back            string
 	DestinationName string
+	Search          bool
 }
 
 func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
@@ -202,6 +205,7 @@ func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 		Action:          action,
 		Back:            "/?" + back.Encode(),
 		DestinationName: planner.DestinationName,
+		Search:          s.geocoder != nil,
 	})
 }
 

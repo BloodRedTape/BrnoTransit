@@ -7,7 +7,15 @@
   <h1>Choose destination</h1>
 </header>
 
-<p class="muted pick-hint">Tap the map to place your destination. Stops within 400 m of it are used.</p>
+{{if .Search}}
+<div class="card pick-search">
+  {{template "icon-search"}}
+  <label class="sr-only" for="place-q">Search for a place</label>
+  <input id="place-q" type="search" placeholder="Search place or address" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-list">
+  <ul class="suggest" id="place-list" role="listbox" hidden></ul>
+</div>
+{{end}}
+<p class="muted pick-hint">{{if .Search}}Search or tap{{else}}Tap{{end}} the map to place your destination. Stops within 400 m of it are used.</p>
 
 <div id="pick-map" class="route-map pick-map" data-center="{{.Center}}" data-dest="{{.Dest}}"></div>
 

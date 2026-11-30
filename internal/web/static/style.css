@@ -341,6 +341,36 @@ h1 { margin: 0; font-size: 1.6rem; font-weight: 700; }
 .mk-end .mk-label { margin-bottom: 8px; }
 
 .pick-hint { margin: 0 0 12px; }
+.pick-search {
+  position: relative;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 14px; margin-bottom: 10px;
+  color: var(--muted);
+}
+.pick-search input {
+  flex: 1; min-width: 0;
+  background: transparent; border: 0; outline: 0;
+  color: var(--text);
+  font: inherit; font-size: 1.1rem;
+  padding: 14px 0;
+}
+.pick-search input::placeholder { color: var(--muted); }
+.pick-search .suggest { left: 0; right: 0; z-index: 20; }
+.pick-search .suggest li { color: var(--text); }
+.pick-search .suggest .place-detail { display: block; font-size: .85rem; color: var(--muted); }
+.pick-search .suggest .place-empty { cursor: default; color: var(--muted); }
+.pick-search.busy .icon { animation: locate-pulse 1s ease-in-out infinite; }
+.pick-search .suggest { max-height: 40vh; }
+.place-pin {
+  width: 18px; height: 18px; padding: 0;
+  border-radius: 50%;
+  background: var(--red);
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 2px var(--halo), 0 2px 6px var(--shadow);
+  cursor: pointer;
+  transition: transform .12s ease;
+}
+.place-pin:hover, .place-pin.active { transform: scale(1.35); }
 .pick-map { height: min(64vh, 600px); margin-bottom: 14px; cursor: crosshair; }
 .pick-form .btn-primary:disabled { opacity: .5; cursor: default; }
 .pick-form .btn-primary:disabled:hover { background: var(--red); }

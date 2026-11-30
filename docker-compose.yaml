@@ -3,6 +3,8 @@ services:
     build: .
     image: brno-transit
     restart: unless-stopped
+    environment:
+      MAPY_API_KEY: ${MAPY_API_KEY:-}
     ports:
       - "23461:8080"
     volumes:
