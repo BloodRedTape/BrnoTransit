@@ -436,6 +436,7 @@ document.addEventListener("DOMContentLoaded", () => {
     el.addEventListener("change", () => el.form.requestSubmit());
   });
   initResults();
+  initSearchSubmit();
   const stops = loadStops();
   const pickButton = document.getElementById("pick");
   const mapFallback = pickButton?.hasAttribute("data-place-search") ? {
@@ -456,6 +457,24 @@ document.addEventListener("DOMContentLoaded", () => {
     [from.value, to.value] = [to.value, from.value];
   });
 });
+
+function initSearchSubmit() {
+  const button = document.querySelector(".search-submit");
+  if (!button) return;
+  const setBusy = (on) => {
+    button.disabled = on;
+    button.classList.toggle("busy", on);
+    button.setAttribute("aria-busy", on);
+  };
+  button.form.addEventListener("submit", (e) => {
+    if (button.disabled) {
+      e.preventDefault();
+      return;
+    }
+    setTimeout(() => setBusy(!e.defaultPrevented));
+  });
+  window.addEventListener("pageshow", () => setBusy(false));
+}
 
 function initPickButton() {
   const button = document.getElementById("pick");

@@ -35,7 +35,7 @@
     <input type="hidden" id="dest" name="dest" value="{{.Dest}}"{{if not .Dest}} disabled{{end}} data-destination-name="{{.DestinationName}}">
     <button type="button" class="swap pick" id="pick"{{if .PlaceSearch}} data-place-search{{end}} aria-label="Choose destination on map" title="Choose on map">{{template "icon-pin"}}</button>
   </div>
-  <button type="submit" class="btn-primary">{{template "icon-search"}}<span>Search connections</span></button>
+  <button type="submit" class="btn-primary search-submit">{{template "icon-search"}}<span class="spinner" aria-hidden="true"></span><span>Search connections</span></button>
   <script id="stops-data" type="application/json">{{.Stops}}</script>
 </form>
 {{end}}

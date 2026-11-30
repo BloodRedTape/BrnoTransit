@@ -192,6 +192,18 @@ button.chip-body { cursor: pointer; }
   cursor: pointer;
 }
 .btn-primary:hover { background: var(--red-hover); }
+.btn-primary .spinner { display: none; }
+.btn-primary.busy { opacity: .75; cursor: progress; }
+.btn-primary.busy:hover { background: var(--red); }
+.btn-primary.busy .icon { display: none; }
+.btn-primary.busy .spinner {
+  display: block;
+  width: 22px; height: 22px;
+  border: 3px solid rgba(255, 255, 255, .35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
 
 .form-error {
   margin: 12px 0 4px; padding: 10px 12px;
