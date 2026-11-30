@@ -36,6 +36,7 @@ type resultsPage struct {
 	From         string
 	To           string
 	Here         string
+	Dest         string
 	BackURL      string
 	SortedBy     string
 	Alternatives bool

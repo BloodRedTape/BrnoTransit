@@ -11,7 +11,10 @@ import (
 
 var ErrUnknownStop = errors.New("unknown stop")
 
-const OriginName = "My location"
+const (
+	OriginName      = "My location"
+	DestinationName = "Point on map"
+)
 
 const (
 	DefaultCount = 6
@@ -21,6 +24,7 @@ const (
 type Options struct {
 	Alternatives bool
 	Origin       *model.Point
+	Destination  *model.Point
 	Count        int
 }
 

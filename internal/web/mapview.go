@@ -62,8 +62,15 @@ func fallbackURL(token string) string {
 	if from == "" || to == "" {
 		return "/"
 	}
-	if from == planner.OriginName {
-		return "/?" + url.Values{"to": {to}}.Encode()
+	if from == planner.OriginName || to == planner.DestinationName {
+		v := url.Values{}
+		if from != planner.OriginName {
+			v.Set("from", from)
+		}
+		if to != planner.DestinationName {
+			v.Set("to", to)
+		}
+		return "/?" + v.Encode()
 	}
 	return "/search?" + url.Values{"from": {from}, "to": {to}}.Encode()
 }
@@ -212,6 +219,10 @@ func buildMapPage(legs []mapLeg) (mapPage, error) {
 	back := url.Values{"from": {first.From}, "to": {last.To}}
 	if first.Walk && first.From == planner.OriginName {
 		back.Set("here", formatHere(model.Point{Lat: first.Path[0][0], Lon: first.Path[0][1]}))
+	}
+	if last.Walk && last.To == planner.DestinationName {
+		end := last.Path[len(last.Path)-1]
+		back.Set("dest", formatHere(model.Point{Lat: end[0], Lon: end[1]}))
 	}
 	p := mapPage{
 		Title:    "Route map",

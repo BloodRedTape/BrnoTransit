@@ -1,0 +1,21 @@
+{{define "content"}}
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
+
+<header class="topbar">
+  <a class="back accent" href="{{.Back}}" aria-label="Back to search">{{template "icon-back"}}</a>
+  <h1>Choose destination</h1>
+</header>
+
+<p class="muted pick-hint">Tap the map to place your destination. Stops within 400 m of it are used.</p>
+
+<div id="pick-map" class="route-map pick-map" data-center="{{.Center}}" data-dest="{{.Dest}}"></div>
+
+<form class="pick-form" method="get" action="{{.Action}}">
+  {{if .From}}<input type="hidden" name="from" value="{{.From}}">{{end}}
+  {{if .Here}}<input type="hidden" name="here" value="{{.Here}}">{{end}}
+  <input type="hidden" name="to" value="{{.DestinationName}}">
+  <input type="hidden" id="pick-dest" name="dest" value="{{.Dest}}">
+  <button type="submit" class="btn-primary" id="pick-confirm"{{if not .Dest}} disabled{{end}}>{{template "icon-pin"}}<span>{{if .From}}Search connections{{else}}Use this point{{end}}</span></button>
+</form>
+{{end}}

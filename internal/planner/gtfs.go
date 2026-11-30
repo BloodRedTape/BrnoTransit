@@ -192,12 +192,21 @@ func (p *GTFSPlanner) Lookup(name string) (model.Stop, bool) {
 
 func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Time, opts Options) ([]model.Journey, error) {
 	d := p.data.Load()
-	ti, ok := d.lookup(to)
-	if !ok {
-		return nil, ErrUnknownStop
-	}
-	targets := d.stations[ti].children
 	base := raptor.Options{MaxRides: maxRides, TransferSlack: int32(transferSlack / time.Second)}
+	ti := -1
+	var targets []int32
+	if opts.Destination != nil {
+		base.Destination = d.net.FootpathsFrom(opts.Destination.Lat, opts.Destination.Lon)
+		if len(base.Destination) == 0 {
+			return nil, nil
+		}
+	} else {
+		var ok bool
+		if ti, ok = d.lookup(to); !ok {
+			return nil, ErrUnknownStop
+		}
+		targets = d.stations[ti].children
+	}
 	wanted := opts.count()
 	var starts []start
 	if opts.Origin != nil {
@@ -245,7 +254,7 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 	}
 	out := make([]model.Journey, 0, len(all))
 	for _, j := range all {
-		out = append(out, d.toModel(tt, j, opts.Origin))
+		out = append(out, d.toModel(tt, j, opts))
 	}
 	return out, nil
 }
@@ -628,12 +637,15 @@ func (d *dataset) timetable(t time.Time) *raptor.Timetable {
 	return tt
 }
 
-func (d *dataset) toModel(tt *raptor.Timetable, j raptor.Journey, origin *model.Point) model.Journey {
+func (d *dataset) toModel(tt *raptor.Timetable, j raptor.Journey, opts Options) model.Journey {
 	feed := d.net.Feed
 	at := func(sec int32) time.Time { return tt.Base.Add(time.Duration(sec) * time.Second) }
 	stop := func(i int32) gtfs.Stop {
-		if i == tt.OriginStop() {
-			return gtfs.Stop{Name: OriginName, Lat: origin.Lat, Lon: origin.Lon}
+		switch i {
+		case tt.OriginStop():
+			return gtfs.Stop{Name: OriginName, Lat: opts.Origin.Lat, Lon: opts.Origin.Lon}
+		case tt.DestinationStop():
+			return gtfs.Stop{Name: DestinationName, Lat: opts.Destination.Lat, Lon: opts.Destination.Lon}
 		}
 		return feed.Stops[i]
 	}

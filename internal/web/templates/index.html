@@ -20,6 +20,8 @@
     <label class="sr-only" for="to">To</label>
     <input id="to" name="to" class="stop-input" placeholder="To" value="{{.To}}" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-list">
     <ul class="suggest" id="to-list" role="listbox" hidden></ul>
+    <input type="hidden" id="dest" name="dest" value="{{.Dest}}"{{if not .Dest}} disabled{{end}} data-destination-name="{{.DestinationName}}">
+    <button type="button" class="swap pick" id="pick" aria-label="Choose destination on map" aria-pressed="{{if .Dest}}true{{else}}false{{end}}">{{template "icon-pin"}}</button>
   </div>
   <button type="submit" class="btn-primary">{{template "icon-search"}}<span>Search connections</span></button>
   <script id="stops-data" type="application/json">{{.Stops}}</script>

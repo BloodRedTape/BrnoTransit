@@ -12,6 +12,7 @@
     <input type="hidden" name="from" value="{{.From}}">
     <input type="hidden" name="to" value="{{.To}}">
     {{if .Here}}<input type="hidden" name="here" value="{{.Here}}">{{end}}
+    {{if .Dest}}<input type="hidden" name="dest" value="{{.Dest}}">{{end}}
     <input type="hidden" name="n" value="{{.Count}}">
     <label class="switch" title="Also show slightly slower connections that change to a different line">
       <input type="checkbox" name="alt" value="1" role="switch" data-autosubmit{{if .Alternatives}} checked{{end}}>

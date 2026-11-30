@@ -415,6 +415,7 @@ function initHistoryBack() {
 
 document.addEventListener("DOMContentLoaded", () => {
   initRouteMap();
+  initPicker();
   initHistoryBack();
   document.querySelectorAll("[data-autosubmit]").forEach((el) => {
     el.addEventListener("change", () => el.form.requestSubmit());
@@ -426,17 +427,95 @@ document.addEventListener("DOMContentLoaded", () => {
   const swap = document.getElementById("swap");
   if (!swap) return;
   const geo = initLocate();
+  const pick = initPickButton();
   swap.addEventListener("click", () => {
     const from = document.getElementById("from");
     const to = document.getElementById("to");
-    if (geo.active()) {
-      geo.clear();
-      [from.value, to.value] = [to.value, ""];
-      return;
-    }
+    geo.clear();
+    pick.clear();
     [from.value, to.value] = [to.value, from.value];
   });
 });
+
+function initPickButton() {
+  const button = document.getElementById("pick");
+  const dest = document.getElementById("dest");
+  const to = document.getElementById("to");
+  const destName = dest.dataset.destinationName;
+  const active = () => !dest.disabled;
+  const clear = () => {
+    if (!active()) return;
+    dest.value = "";
+    dest.disabled = true;
+    button.setAttribute("aria-pressed", "false");
+    if (to.value === destName) to.value = "";
+  };
+  to.addEventListener("input", () => {
+    if (!active()) return;
+    dest.value = "";
+    dest.disabled = true;
+    button.setAttribute("aria-pressed", "false");
+  });
+  button.addEventListener("click", () => {
+    const params = new URLSearchParams(new FormData(button.form));
+    for (const [k, v] of [...params]) if (!v) params.delete(k);
+    location.href = `/pick?${params}`;
+  });
+  return { active, clear };
+}
+
+const BRNO_CENTER = [16.6068, 49.1951];
+
+function initPicker() {
+  const el = document.getElementById("pick-map");
+  if (!el) return;
+  if (!window.maplibregl) {
+    el.textContent = "Map could not be loaded.";
+    el.classList.add("map-error");
+    return;
+  }
+  const input = document.getElementById("pick-dest");
+  const confirm = document.getElementById("pick-confirm");
+  const parse = (s) => {
+    const [lat, lon] = (s || "").split(",").map(Number);
+    return Number.isFinite(lat) && Number.isFinite(lon) && s ? [lon, lat] : null;
+  };
+  const initial = parse(el.dataset.dest);
+  const center = parse(el.dataset.center);
+
+  let scheme = currentScheme();
+  const map = new maplibregl.Map({
+    container: el,
+    style: MAP_STYLES[scheme],
+    center: center || BRNO_CENTER,
+    zoom: center ? 15 : 12,
+    attributionControl: { compact: true },
+    dragRotate: false,
+    pitchWithRotate: false,
+  });
+  map.touchZoomRotate.disableRotation();
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), "top-right");
+  map.on("error", (e) => console.warn("map:", e.error && e.error.message));
+  lightQuery.addEventListener("change", () => {
+    scheme = currentScheme();
+    map.setStyle(MAP_STYLES[scheme]);
+  });
+
+  let marker = null;
+  const place = (lngLat) => {
+    if (!marker) {
+      marker = new maplibregl.Marker({ element: endpointMarker("end", input.form.querySelector('[name="to"]').value), anchor: "bottom-left", offset: [-14, 0] })
+        .setLngLat(lngLat).addTo(map);
+    }
+    marker.setLngLat(lngLat);
+    const { lng, lat } = maplibregl.LngLat.convert(lngLat);
+    input.value = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+    confirm.disabled = false;
+  };
+  if (initial) place(initial);
+  map.on("click", (e) => place(e.lngLat));
+}
 
 function showFormError(form, text) {
   let el = form.querySelector(".form-error");

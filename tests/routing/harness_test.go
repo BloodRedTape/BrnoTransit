@@ -95,6 +95,9 @@ func planRaw(t *testing.T, from, to, when string, o planner.Options) *result {
 	if o.Origin != nil {
 		from = planner.OriginName
 	}
+	if o.Destination != nil {
+		to = planner.DestinationName
+	}
 	js, err := p.Plan(context.Background(), from, to, depart, o)
 	if err != nil {
 		t.Fatalf("Plan(%q → %q at %s): %v", from, to, when, err)

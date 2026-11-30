@@ -84,6 +84,7 @@ type search struct {
 	rounds    int
 	excluded  map[int32]bool
 	origin    []Footpath
+	dest      map[int32]Footpath
 }
 
 type Options struct {
@@ -92,9 +93,12 @@ type Options struct {
 	ArriveBy      int32
 	ExcludedLines map[int32]bool
 	Origin        []Footpath
+	Destination   []Footpath
 }
 
 func (tt *Timetable) OriginStop() int32 { return int32(len(tt.Net.Feed.Stops)) }
+
+func (tt *Timetable) DestinationStop() int32 { return int32(len(tt.Net.Feed.Stops)) + 1 }
 
 func TripKey(route, trip int32) int64 { return int64(route)<<32 | int64(trip) }
 
@@ -103,10 +107,17 @@ func (tt *Timetable) Search(sources, targets []int32, depart int32, maxRides int
 }
 
 func (tt *Timetable) SearchWith(sources, targets []int32, depart int32, o Options) []Journey {
-	n := len(tt.Net.Feed.Stops)
+	n := len(tt.Net.Feed.Stops) + 2
 	if len(o.Origin) > 0 {
 		sources = []int32{tt.OriginStop()}
-		n++
+	}
+	var dest map[int32]Footpath
+	if len(o.Destination) > 0 {
+		targets = []int32{tt.DestinationStop()}
+		dest = make(map[int32]Footpath, len(o.Destination))
+		for _, fp := range o.Destination {
+			dest[fp.To] = fp
+		}
 	}
 	rounds := o.MaxRides + 1
 	transferSlack := o.TransferSlack
@@ -131,6 +142,7 @@ func (tt *Timetable) SearchWith(sources, targets []int32, depart int32, o Option
 		rounds:    rounds,
 		excluded:  o.ExcludedLines,
 		origin:    o.Origin,
+		dest:      dest,
 	}
 	for k := 0; k < rounds; k++ {
 		s.best[k] = fill(n)
@@ -328,20 +340,28 @@ func (s *search) relaxFootpaths(k int, from int32, mark func(int32)) {
 		paths = s.tt.Net.Footpaths[from]
 	}
 	for _, fp := range paths {
-		a := base + fp.Dur
-		if a >= s.tauStar[fp.To] || !s.reachesTarget(a, fp.To) {
-			continue
-		}
-		s.best[k][fp.To] = a
-		s.bestLab[k][fp.To] = label{kind: kindWalk, round: int32(k), from: from, dur: fp.Dur, meters: fp.Meters}
-		s.bestWalk[k][fp.To] = s.transWalk[k][from] + fp.Dur
-		s.bestDep[k][fp.To] = s.transDep[k][from]
-		s.tauStar[fp.To] = a
-		if s.isTarget[fp.To] {
-			s.targetArr = a
-		}
-		mark(fp.To)
+		s.walkTo(k, from, base, fp, mark)
 	}
+	if fp, ok := s.dest[from]; ok && k > 0 {
+		fp.To = s.tt.DestinationStop()
+		s.walkTo(k, from, base, fp, func(int32) {})
+	}
+}
+
+func (s *search) walkTo(k int, from, base int32, fp Footpath, mark func(int32)) {
+	a := base + fp.Dur
+	if a >= s.tauStar[fp.To] || !s.reachesTarget(a, fp.To) {
+		return
+	}
+	s.best[k][fp.To] = a
+	s.bestLab[k][fp.To] = label{kind: kindWalk, round: int32(k), from: from, dur: fp.Dur, meters: fp.Meters}
+	s.bestWalk[k][fp.To] = s.transWalk[k][from] + fp.Dur
+	s.bestDep[k][fp.To] = s.transDep[k][from]
+	s.tauStar[fp.To] = a
+	if s.isTarget[fp.To] {
+		s.targetArr = a
+	}
+	mark(fp.To)
 }
 
 func earliestTrip(r *Route, pos int, t int32) int {
