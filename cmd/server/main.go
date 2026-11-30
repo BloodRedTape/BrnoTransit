@@ -31,6 +31,7 @@ func main() {
 	shapesTTL := flag.Duration("shapes-ttl", 7*24*time.Hour, "route geometry cache lifetime")
 	photonURL := flag.String("photon-url", web.DefaultPhotonURL, "Photon place search API, used when no Mapy.cz key is set (empty disables place search)")
 	mapyURL := flag.String("mapy-url", web.DefaultMapyURL, "Mapy.cz suggest API")
+	mapyRouteURL := flag.String("mapy-route-url", web.DefaultMapyRouteURL, "Mapy.cz routing API for drawing walks")
 	mapyKey := flag.String("mapy-key", os.Getenv("MAPY_API_KEY"), "Mapy.cz API key for place search (default $MAPY_API_KEY)")
 	flag.Parse()
 
@@ -74,6 +75,7 @@ func main() {
 	switch {
 	case *mapyKey != "":
 		srv.SetMapyGeocoder(*mapyURL, *mapyKey)
+		srv.SetMapyWalkRouter(*mapyRouteURL, *mapyKey)
 	case *photonURL != "":
 		srv.SetPhotonGeocoder(*photonURL)
 	}

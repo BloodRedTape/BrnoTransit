@@ -44,6 +44,7 @@ type Server struct {
 	trips     TripResolver
 	shapes    ShapeProvider
 	geocoder  *geocoder
+	walker    *walkRouter
 }
 
 type ShapeProvider interface {
@@ -377,6 +378,7 @@ func (s *Server) handleMap(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	s.routeWalks(r.Context(), legs)
 	page, err := buildMapPage(legs)
 	if err != nil {
 		http.Error(w, "invalid route link", http.StatusBadRequest)
