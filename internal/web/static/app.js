@@ -33,10 +33,11 @@ function search(stops, query) {
   return hits.slice(0, MAX_SUGGESTIONS).map((h) => h[1].name);
 }
 
-function attachAutocomplete(input, stops) {
+function attachAutocomplete(input, stops, fallback) {
   const list = document.getElementById(input.getAttribute("aria-controls"));
   let items = [];
   let active = -1;
+  let offerMap = false;
 
   const close = () => {
     list.hidden = true;
@@ -55,8 +56,28 @@ function attachAutocomplete(input, stops) {
     close();
   };
 
+  const showMapOffer = (q) => {
+    offerMap = true;
+    const li = document.createElement("li");
+    li.role = "option";
+    li.id = `${list.id}-map`;
+    li.className = "suggest-map";
+    li.textContent = `No such stop. Search “${q}” on the map`;
+    li.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      fallback.go(q);
+    });
+    list.replaceChildren(li);
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    highlight(-1);
+  };
+
   const render = () => {
     items = search(stops, input.value);
+    offerMap = false;
+    const q = input.value.trim();
+    if (!items.length && fallback?.enabled() && q.length >= 2) return showMapOffer(q);
     list.replaceChildren(
       ...items.map((name, i) => {
         const li = document.createElement("li");
@@ -82,6 +103,18 @@ function attachAutocomplete(input, stops) {
   input.addEventListener("blur", close);
   input.addEventListener("keydown", (e) => {
     if (list.hidden) return;
+    if (offerMap) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        fallback.go(input.value.trim());
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        highlight(0);
+      } else if (e.key === "Escape") {
+        close();
+      }
+      return;
+    }
     if (e.key === "ArrowDown") {
       e.preventDefault();
       highlight((active + 1) % items.length);
@@ -422,7 +455,12 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   initResults();
   const stops = loadStops();
-  document.querySelectorAll(".stop-input").forEach((input) => attachAutocomplete(input, stops));
+  const pickButton = document.getElementById("pick");
+  const mapFallback = pickButton?.hasAttribute("data-place-search") ? {
+    enabled: () => document.getElementById("dest").disabled,
+    go: (q) => openPicker(pickButton.form, q),
+  } : null;
+  document.querySelectorAll(".stop-input").forEach((input) => attachAutocomplete(input, stops, input.id === "to" ? mapFallback : null));
 
   const swap = document.getElementById("swap");
   if (!swap) return;
@@ -456,12 +494,19 @@ function initPickButton() {
     dest.disabled = true;
     button.setAttribute("aria-pressed", "false");
   });
-  button.addEventListener("click", () => {
-    const params = new URLSearchParams(new FormData(button.form));
-    for (const [k, v] of [...params]) if (!v) params.delete(k);
-    location.href = `/pick?${params}`;
-  });
+  button.addEventListener("click", () => openPicker(button.form));
   return { active, clear };
+}
+
+function openPicker(form, query) {
+  const params = new URLSearchParams(new FormData(form));
+  for (const [k, v] of [...params]) if (!v) params.delete(k);
+  if (query) {
+    params.delete("to");
+    params.delete("dest");
+    params.set("q", query);
+  }
+  location.href = `/pick?${params}`;
 }
 
 const BRNO_CENTER = [16.6068, 49.1951];
@@ -634,6 +679,8 @@ function initPlaceSearch(map, onPick) {
     timer = setTimeout(run, PLACE_DEBOUNCE_MS);
   });
   input.addEventListener("focus", () => items.length && show(items, ""));
+  map.on("click", close);
+  if (input.value.trim()) map.once("load", run);
   input.addEventListener("blur", close);
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -693,30 +740,44 @@ function initLocate() {
     return { active, clear };
   }
   button.hidden = false;
-  button.addEventListener("click", () => {
-    if (active()) {
-      clear();
-      from.focus();
-      return;
-    }
+  const locate = (silent) => {
     button.classList.add("busy");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         button.classList.remove("busy");
+        if (silent && from.value && from.value !== originName) return;
         const { latitude, longitude } = pos.coords;
         set(`${latitude.toFixed(4)},${longitude.toFixed(4)}`);
         from.value = originName;
       },
       (err) => {
         button.classList.remove("busy");
+        if (silent) return;
         showFormError(from.form, err.code === err.PERMISSION_DENIED
           ? "Location access is blocked. Allow it in the browser settings."
           : "Could not get your location. Try again.");
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
     );
+  };
+  button.addEventListener("click", () => {
+    if (active()) {
+      clear();
+      from.focus();
+      return;
+    }
+    locate(false);
   });
+  autoLocate(() => !from.value || active(), () => locate(true));
   return { active, clear };
+}
+
+async function autoLocate(wanted, locate) {
+  if (!navigator.permissions?.query || !wanted()) return;
+  try {
+    const status = await navigator.permissions.query({ name: "geolocation" });
+    if (status.state === "granted" && wanted()) locate();
+  } catch {}
 }
 
 if ("serviceWorker" in navigator) {

@@ -113,6 +113,8 @@ type indexPage struct {
 	OriginName      string
 	DestinationName string
 	Error           string
+	PickURL         string
+	PlaceSearch     bool
 	Stops           []string
 }
 
@@ -136,8 +138,24 @@ func (s *Server) indexData(from, to, here, dest, errMsg string) indexPage {
 		OriginName:      planner.OriginName,
 		DestinationName: planner.DestinationName,
 		Error:           errMsg,
+		PlaceSearch:     s.geocoder != nil,
 		Stops:           names,
 	}
+}
+
+func (s *Server) unknownDestination(from, to, here, dest string) indexPage {
+	page := s.indexData(from, to, here, dest, "Unknown stop: "+to)
+	if s.geocoder != nil {
+		v := url.Values{"q": {to}}
+		if here != "" {
+			v.Set("here", here)
+		} else if from != "" {
+			v.Set("from", from)
+		}
+		page.Error = "No stop called " + to + "."
+		page.PickURL = "/pick?" + v.Encode()
+	}
+	return page
 }
 
 func pointParam(q url.Values, key string) (*model.Point, string) {
@@ -165,6 +183,7 @@ type pickPage struct {
 	Back            string
 	DestinationName string
 	Search          bool
+	Query           string
 }
 
 func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
@@ -206,7 +225,16 @@ func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 		Back:            "/?" + back.Encode(),
 		DestinationName: planner.DestinationName,
 		Search:          s.geocoder != nil,
+		Query:           placeQuery(q.Get("q")),
 	})
+}
+
+func placeQuery(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > geocodeMaxChars {
+		s = string(r[:geocodeMaxChars])
+	}
+	return s
 }
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +253,11 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if msg := s.validate(from, to, origin != nil, destination != nil); msg != "" {
-		s.render(w, http.StatusBadRequest, "index.html", s.indexData(from, to, here, dest, msg))
+		page := s.indexData(from, to, here, dest, msg)
+		if _, ok := s.stops.Lookup(to); destination == nil && to != "" && !ok {
+			page = s.unknownDestination(from, to, here, dest)
+		}
+		s.render(w, http.StatusBadRequest, "index.html", page)
 		return
 	}
 

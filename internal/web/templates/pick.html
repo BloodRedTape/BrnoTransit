@@ -11,7 +11,7 @@
 <div class="card pick-search">
   {{template "icon-search"}}
   <label class="sr-only" for="place-q">Search for a place</label>
-  <input id="place-q" type="search" placeholder="Search place or address" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-list">
+  <input id="place-q" type="search" value="{{.Query}}" placeholder="Search place or address" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-list">
   <ul class="suggest" id="place-list" role="listbox" hidden></ul>
 </div>
 {{end}}

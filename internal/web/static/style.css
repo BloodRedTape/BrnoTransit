@@ -127,6 +127,7 @@ h1 { margin: 0; font-size: 1.6rem; font-weight: 700; }
   cursor: pointer;
 }
 .suggest li:hover, .suggest li[aria-selected="true"] { background: var(--selected); }
+.suggest .suggest-map { color: var(--blue); }
 
 .search .btn-primary { margin-top: 20px; }
 
