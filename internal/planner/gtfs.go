@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -188,6 +189,26 @@ func (p *GTFSPlanner) Lookup(name string) (model.Stop, bool) {
 		return model.Stop{}, false
 	}
 	return d.stations[i].stop, true
+}
+
+func (p *GTFSPlanner) StationPoint(name string) (model.Point, bool) {
+	d := p.data.Load()
+	i, ok := d.lookup(name)
+	if !ok {
+		return model.Point{}, false
+	}
+	feed := d.net.Feed
+	var lat, lon float64
+	for _, c := range d.stations[i].children {
+		lat += feed.Stops[c].Lat
+		lon += feed.Stops[c].Lon
+	}
+	n := float64(len(d.stations[i].children))
+	if n == 0 {
+		return model.Point{}, false
+	}
+	round := func(v float64) float64 { return math.Round(v*1e6) / 1e6 }
+	return model.Point{Lat: round(lat / n), Lon: round(lon / n)}, true
 }
 
 func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Time, opts Options) ([]model.Journey, error) {

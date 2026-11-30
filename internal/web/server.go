@@ -173,8 +173,13 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "index.html", s.indexData(q.Get("from"), q.Get("to"), here, dest, ""))
 }
 
+type StopLocator interface {
+	StationPoint(name string) (model.Point, bool)
+}
+
 type pickPage struct {
 	Title           string
+	Origin          string
 	From            string
 	Here            string
 	Dest            string
@@ -211,12 +216,21 @@ func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 	if from != "" {
 		action = "/search"
 	}
+	origin := here
+	if origin == "" && from != "" {
+		if loc, ok := s.stops.(StopLocator); ok {
+			if p, ok := loc.StationPoint(from); ok {
+				origin = formatHere(p)
+			}
+		}
+	}
 	center := dest
 	if center == "" {
-		center = here
+		center = origin
 	}
 	s.render(w, http.StatusOK, "pick.html", pickPage{
 		Title:           "Choose destination",
+		Origin:          origin,
 		From:            from,
 		Here:            here,
 		Dest:            dest,

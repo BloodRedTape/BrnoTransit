@@ -359,6 +359,7 @@ h1 { margin: 0; font-size: 1.6rem; font-weight: 700; }
 .pick-search .suggest { left: 0; right: 0; z-index: 20; }
 .pick-search .suggest li { color: var(--text); }
 .pick-search .suggest .place-detail { display: block; font-size: .85rem; color: var(--muted); }
+.pick-search .suggest .place-dist { float: right; margin-left: 10px; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pick-search .suggest .place-empty { cursor: default; color: var(--muted); }
 .pick-search.busy .icon { animation: locate-pulse 1s ease-in-out infinite; }
 .pick-search .suggest { max-height: 40vh; }

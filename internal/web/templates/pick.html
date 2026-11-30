@@ -17,7 +17,7 @@
 {{end}}
 <p class="muted pick-hint">{{if .Search}}Search or tap{{else}}Tap{{end}} the map to place your destination. Stops within 400 m of it are used.</p>
 
-<div id="pick-map" class="route-map pick-map" data-center="{{.Center}}" data-dest="{{.Dest}}"></div>
+<div id="pick-map" class="route-map pick-map" data-center="{{.Center}}" data-dest="{{.Dest}}" data-origin="{{.Origin}}"></div>
 
 <form class="pick-form" method="get" action="{{.Action}}">
   {{if .From}}<input type="hidden" name="from" value="{{.From}}">{{end}}

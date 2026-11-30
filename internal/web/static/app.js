@@ -527,6 +527,7 @@ function initPicker() {
   };
   const initial = parse(el.dataset.dest);
   const center = parse(el.dataset.center);
+  const origin = parse(el.dataset.origin);
 
   let scheme = currentScheme();
   const map = new maplibregl.Map({
@@ -565,16 +566,29 @@ function initPicker() {
     if (e.originalEvent.target.closest?.(".place-pin")) return;
     place(e.lngLat);
   });
-  initPlaceSearch(map, (p) => {
+  initPlaceSearch(map, origin, (p) => {
     place([p.lon, p.lat], p.name);
     map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16) });
   });
 }
 
+function distanceMeters([lon1, lat1], [lon2, lat2]) {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function formatDistance(m) {
+  if (m < 1000) return `${Math.max(10, Math.round(m / 10) * 10)} m`;
+  return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
+}
+
 const PLACE_MIN_CHARS = 2;
 const PLACE_DEBOUNCE_MS = 300;
 
-function initPlaceSearch(map, onPick) {
+function initPlaceSearch(map, origin, onPick) {
   const input = document.getElementById("place-q");
   if (!input) return;
   const box = input.closest(".pick-search");
@@ -615,7 +629,7 @@ function initPlaceSearch(map, onPick) {
       const el = document.createElement("button");
       el.type = "button";
       el.className = "place-pin";
-      el.title = p.detail ? `${p.name} · ${p.detail}` : p.name;
+      el.title = [p.name, p.detail, p.dist].filter(Boolean).join(" · ");
       el.setAttribute("aria-label", el.title);
       el.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -636,6 +650,7 @@ function initPlaceSearch(map, onPick) {
         li.role = "option";
         li.id = `place-list-${i}`;
         li.append(p.name);
+        if (p.dist) li.append(Object.assign(document.createElement("span"), { className: "place-dist", textContent: p.dist }));
         if (p.detail) li.append(Object.assign(document.createElement("span"), { className: "place-detail", textContent: p.detail }));
         li.addEventListener("mousedown", (e) => {
           e.preventDefault();
@@ -663,8 +678,14 @@ function initPlaceSearch(map, onPick) {
     try {
       const res = await fetch(`/api/places?${new URLSearchParams({ q })}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const places = await res.json();
+      let places = await res.json();
       if (id !== seq) return;
+      if (origin) {
+        places = places
+          .map((p) => ({ ...p, meters: distanceMeters(origin, [p.lon, p.lat]) }))
+          .sort((a, b) => a.meters - b.meters)
+          .map((p) => ({ ...p, dist: formatDistance(p.meters) }));
+      }
       show(places, places.length ? "" : "Nothing found");
       showPins(places);
     } catch (e) {
