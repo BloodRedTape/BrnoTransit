@@ -19,7 +19,9 @@ with time-limited tickets. This app sorts by **earliest arrival** instead.
 - **Results screen:** every distinct combination of trips (~6 by default, up to 30 via `n`;
   "Show more connections" adds 6; it and the ↻ refresh button in the header
   reload the list in place, without a page reload), sorted by arrival time; on equal
-  arrival, the one departing earlier comes first (the sort is fixed). Each card
+  arrival, the one departing earlier comes first. A "Find:" selector switches
+  between **Fastest arrival** and **Shortest trip** (see
+  [Shortest trip](#shortest-trip)). Each card
   shows line badges in official colours, platforms, intermediate stop count,
   walking transfers and guaranteed connections. See
   [Which connections are shown](#which-connections-are-shown).
@@ -187,6 +189,27 @@ alternatives. From your location these limits apply per start station, and
 the merged list is cut at the N-th earliest arrival (see
 [Starting from your location](#starting-from-your-location)).
 
+### Shortest trip
+
+The rules above are for **Fastest arrival** (the default): you are already
+on your way and want to arrive as early as possible. **Shortest trip**
+(`by=shortest`) is for when you can choose when to leave and want to spend as
+little time travelling as possible.
+
+- A connection is dropped if another one leaves no earlier, arrives no later
+  and has no more rides, and is strictly better in at least one of them. So
+  bus 57 at 09:00 → trolleybus 25 via Tomkovo náměstí (arrives 09:27) is
+  dropped, because bus 46 at 09:08 catches the same 25 at Provazníkova.
+  Connections leaving and arriving at the same time with the same number of
+  rides are all kept (46 → S3 and 46 → tram 9, both 11:13 → 11:36).
+- This applies to the main connections from every start, and across start
+  stations from your location. N counts only the remaining connections, so
+  the list reaches further into the future than with Fastest arrival.
+- On the same trips, the shorter one wins; then the rule 2 order.
+- With Alternatives on, alternatives are not filtered this way (only
+  detours are dropped, as in rule 7).
+- Sorting is the same as for Fastest arrival.
+
 ## How routing works
 
 Routing uses **RAPTOR** (Round-bAsed Public Transit Optimized Router).
@@ -261,8 +284,11 @@ Routing uses **RAPTOR** (Round-bAsed Public Transit Optimized Router).
 - **Criteria** (`internal/planner/criteria.go`). Generating candidates
   (RAPTOR, planner iterations, alternatives) is separate from choosing and
   ordering them. `planner.Criterion` selects how connections are compared;
-  there is one so far, `Fastest` (rules 1–7). For each criterion it defines:
+  `Fastest` (rules 1–7) and `Shortest` (see [Shortest trip](#shortest-trip)).
+  For each criterion it defines:
   - which connection wins on the same trips (rule 2);
+  - an optional dominance relation; main search counts N and cuts the tail
+    on the connections no other one dominates (`Shortest` only);
   - what is pruned after merging several start stations (rule 7);
   - the final order (rule 5), applied by `planner.Sort` at the end of `Plan`.
 
@@ -411,7 +437,7 @@ All templates and static files are embedded in the binary.
 | Route                         | Purpose                                                    |
 |-------------------------------|------------------------------------------------------------|
 | `GET /`                       | Search screen                                              |
-| `GET /search?from=&to=[&here=LAT,LON][&alt=1][&n=N]` | Results; `here` starts from coordinates, `alt=1` adds alternatives, `n` = number of connections (default 6, max 30) |
+| `GET /search?from=&to=[&here=LAT,LON][&alt=1][&n=N][&by=shortest]` | Results; `here` starts from coordinates, `alt=1` adds alternatives, `n` = number of connections (default 6, max 30), `by=shortest` picks the Shortest trip criterion (default: fastest arrival) |
 | `GET /map?j=`                 | Map of one journey (`j` = base64url JSON of the legs)      |
 | `GET /api/vehicles?lines=`    | Snapshot of all live vehicles of the given lines (JSON, for debugging) |
 | `GET /api/vehicles/stream?leg=TRIP~STOP~UNIX&leg=…` | SSE: `state` events with the matched vehicle and status per leg |

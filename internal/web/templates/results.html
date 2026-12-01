@@ -7,8 +7,13 @@
 
 <p class="route-summary muted">{{.From.Name}} &rarr; {{.To.Name}}</p>
 <div class="results-controls">
-  <div class="sort-pill" title="Sort order is fixed">{{template "icon-lock"}}<span>Sorted by: {{.SortedBy}}</span></div>
-  <form class="alt-form" method="get" action="/search">
+  <label class="sort-pill">
+    <span>Find:</span>
+    <select name="by" form="results-form" data-autosubmit>
+      {{range .Criteria}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </label>
+  <form id="results-form" class="alt-form" method="get" action="/search">
     {{template "endpoint-fields" .From}}
     {{template "endpoint-fields" .To}}
     <input type="hidden" name="n" value="{{.Count}}">

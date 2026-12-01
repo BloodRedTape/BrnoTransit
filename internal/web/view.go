@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"brnotransport/internal/model"
+	"brnotransport/internal/planner"
 )
 
 const soonThreshold = 10
@@ -25,12 +26,26 @@ type resultsPage struct {
 	From         endpoint
 	To           endpoint
 	BackURL      string
-	SortedBy     string
+	Criteria     []criterionOption
 	Alternatives bool
 	Count        int
 	MoreURL      string
 	RefreshURL   string
 	Journeys     []journeyView
+}
+
+type criterionOption struct {
+	Value    string
+	Label    string
+	Selected bool
+}
+
+func criterionOptions(current planner.Criterion) []criterionOption {
+	out := make([]criterionOption, 0, len(planner.Criteria))
+	for _, c := range planner.Criteria {
+		out = append(out, criterionOption{Value: string(c), Label: c.Label(), Selected: c == current})
+	}
+	return out
 }
 
 type journeyView struct {

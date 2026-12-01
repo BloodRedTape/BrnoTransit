@@ -340,7 +340,8 @@ func mainSearch(ctx context.Context, tt *raptor.Timetable, sources, targets []in
 	var found []raptor.Journey
 	t := t0
 	cutoff := int32(raptor.Infinity)
-	for iter := 0; iter < maxIterations && len(found) < wanted+maxExtra && t <= limit; iter++ {
+	kept := found
+	for iter := 0; iter < maxIterations && len(kept) < wanted+maxExtra && t <= limit; iter++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -360,21 +361,22 @@ func mainSearch(ctx context.Context, tt *raptor.Timetable, sources, targets []in
 			}
 			key := tripSetKey(j)
 			if i, ok := bySet[key]; !ok {
-				if len(found) >= wanted+maxExtra {
+				if len(rank.front(found)) >= wanted+maxExtra {
 					continue
 				}
 				bySet[key] = len(found)
 				found = append(found, j)
-				added = true
+				added = added || slices.ContainsFunc(rank.front(found), func(k raptor.Journey) bool { return tripSetKey(k) == key })
 			} else if rank.betterOnSameTrips(j, found[i]) {
 				found[i] = j
 			}
 		}
-		if len(found) >= wanted {
+		kept = rank.front(found)
+		if len(kept) >= wanted {
 			if cutoff != raptor.Infinity && !added {
 				break
 			}
-			cutoff = latestArrival(found)
+			cutoff = latestArrival(kept)
 		}
 		if next < t {
 			next = t
@@ -384,7 +386,7 @@ func mainSearch(ctx context.Context, tt *raptor.Timetable, sources, targets []in
 		}
 		t = next + 60
 	}
-	return found, nil
+	return rank.front(found), nil
 }
 
 func addAlternatives(ctx context.Context, tt *raptor.Timetable, sources, targets []int32, found []raptor.Journey, limit int32, base raptor.Options, wanted int, rank ranking) []raptor.Journey {

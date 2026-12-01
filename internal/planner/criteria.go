@@ -9,19 +9,57 @@ import (
 
 type Criterion string
 
-const Fastest Criterion = "fastest"
+const (
+	Fastest  Criterion = "fastest"
+	Shortest Criterion = "shortest"
+)
+
+var Criteria = []Criterion{Fastest, Shortest}
+
+func ParseCriterion(s string) Criterion {
+	for _, c := range Criteria {
+		if string(c) == s {
+			return c
+		}
+	}
+	return Fastest
+}
 
 func (c Criterion) Label() string {
+	if c == Shortest {
+		return "Shortest trip"
+	}
 	return "Fastest arrival"
 }
 
 type ranking struct {
 	betterOnSameTrips func(a, b raptor.Journey) bool
+	dominates         func(a, b raptor.Journey) bool
 	pruneMerged       func(js []raptor.Journey, alternatives bool) []raptor.Journey
 	less              func(a, b model.Journey) int
 }
 
+func (r ranking) front(js []raptor.Journey) []raptor.Journey {
+	if r.dominates == nil {
+		return js
+	}
+	return paretoFront(js, r.dominates)
+}
+
 func (c Criterion) ranking() ranking {
+	if c == Shortest {
+		return ranking{
+			betterOnSameTrips: shortestOnSameTrips,
+			dominates:         leavesLaterArrivesSooner,
+			pruneMerged: func(js []raptor.Journey, alternatives bool) []raptor.Journey {
+				if alternatives {
+					return dropDetours(js)
+				}
+				return paretoFront(js, leavesLaterArrivesSooner)
+			},
+			less: byArrivalThenDeparture,
+		}
+	}
 	return ranking{
 		betterOnSameTrips: earliestArrivalOnSameTrips,
 		pruneMerged: func(js []raptor.Journey, alternatives bool) []raptor.Journey {
@@ -32,6 +70,39 @@ func (c Criterion) ranking() ranking {
 		},
 		less: byArrivalThenDeparture,
 	}
+}
+
+func leavesLaterArrivesSooner(a, b raptor.Journey) bool {
+	ad, bd := a.Legs[0].Dep, b.Legs[0].Dep
+	ar, br := a.Rides(), b.Rides()
+	if ad < bd || a.Arr > b.Arr || ar > br {
+		return false
+	}
+	return ad > bd || a.Arr < b.Arr || ar < br
+}
+
+func paretoFront(js []raptor.Journey, dominates func(a, b raptor.Journey) bool) []raptor.Journey {
+	var out []raptor.Journey
+	for i, x := range js {
+		dominated := false
+		for k, y := range js {
+			if k != i && dominates(y, x) {
+				dominated = true
+				break
+			}
+		}
+		if !dominated {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func shortestOnSameTrips(a, b raptor.Journey) bool {
+	if da, db := a.Arr-a.Legs[0].Dep, b.Arr-b.Legs[0].Dep; da != db {
+		return da < db
+	}
+	return earliestArrivalOnSameTrips(a, b)
 }
 
 func Sort(c Criterion, js []model.Journey) {

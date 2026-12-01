@@ -243,6 +243,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	from, to := readEndpoint(q, "from"), readEndpoint(q, "to")
 	alternatives := q.Get("alt") == "1"
 	count := parseCount(q.Get("n"))
+	criterion := planner.ParseCriterion(q.Get("by"))
 
 	if msg := s.validate(from, to); msg != "" {
 		page := s.indexData(from, to, msg)
@@ -266,7 +267,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	now := s.now().In(s.loc)
 	ctx, cancel := context.WithTimeout(r.Context(), planTimeout)
 	defer cancel()
-	opts := planner.Options{Alternatives: alternatives, Origin: from.place(), Destination: to.place(), Count: count, Criterion: planner.Fastest}
+	opts := planner.Options{Alternatives: alternatives, Origin: from.place(), Destination: to.place(), Count: count, Criterion: criterion}
 	journeys, err := s.planner.Plan(ctx, from.Name(), to.Name(), now, opts)
 	if err != nil {
 		if errors.Is(err, planner.ErrUnknownStop) {
@@ -295,6 +296,9 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		if alternatives {
 			v.Set("alt", "1")
 		}
+		if criterion != planner.Fastest {
+			v.Set("by", string(criterion))
+		}
 		return "/search?" + v.Encode()
 	}
 	moreURL := ""
@@ -306,7 +310,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		From:         from,
 		To:           to,
 		BackURL:      "/?" + back.Encode(),
-		SortedBy:     opts.Criterion.Label(),
+		Criteria:     criterionOptions(criterion),
 		Alternatives: alternatives,
 		Count:        count,
 		MoreURL:      moreURL,
