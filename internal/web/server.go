@@ -117,9 +117,10 @@ type indexPage struct {
 	PickURL     string
 	PlaceSearch bool
 	Stops       []string
+	Criteria    []criterionOption
 }
 
-func (s *Server) indexData(from, to endpoint, errMsg string) indexPage {
+func (s *Server) indexData(from, to endpoint, criterion planner.Criterion, errMsg string) indexPage {
 	names := make([]string, 0, len(s.stops.Stops()))
 	for _, st := range s.stops.Stops() {
 		names = append(names, st.Name)
@@ -133,15 +134,16 @@ func (s *Server) indexData(from, to endpoint, errMsg string) indexPage {
 		Error:       errMsg,
 		PlaceSearch: s.geocoder != nil,
 		Stops:       names,
+		Criteria:    criterionOptions(criterion),
 	}
 }
 
-func (s *Server) unknownStop(from, to endpoint, side string) indexPage {
+func (s *Server) unknownStop(from, to endpoint, criterion planner.Criterion, side string) indexPage {
 	bad, other := to, from
 	if side == "from" {
 		bad, other = from, to
 	}
-	page := s.indexData(from, to, "Unknown stop: "+bad.Stop)
+	page := s.indexData(from, to, criterion, "Unknown stop: "+bad.Stop)
 	if s.geocoder != nil {
 		v := url.Values{"for": {side}, "q": {bad.Stop}}
 		other.set(v)
@@ -153,7 +155,7 @@ func (s *Server) unknownStop(from, to endpoint, side string) indexPage {
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	s.render(w, http.StatusOK, "index.html", s.indexData(readEndpoint(q, "from"), readEndpoint(q, "to"), ""))
+	s.render(w, http.StatusOK, "index.html", s.indexData(readEndpoint(q, "from"), readEndpoint(q, "to"), planner.ParseCriterion(q.Get("by")), ""))
 }
 
 type StopLocator interface {
@@ -246,11 +248,11 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	criterion := planner.ParseCriterion(q.Get("by"))
 
 	if msg := s.validate(from, to); msg != "" {
-		page := s.indexData(from, to, msg)
+		page := s.indexData(from, to, criterion, msg)
 		if s.unknown(to) {
-			page = s.unknownStop(from, to, "to")
+			page = s.unknownStop(from, to, criterion, "to")
 		} else if s.unknown(from) {
-			page = s.unknownStop(from, to, "from")
+			page = s.unknownStop(from, to, criterion, "from")
 		}
 		s.render(w, http.StatusBadRequest, "index.html", page)
 		return
@@ -271,7 +273,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	journeys, err := s.planner.Plan(ctx, from.Name(), to.Name(), now, opts)
 	if err != nil {
 		if errors.Is(err, planner.ErrUnknownStop) {
-			s.render(w, http.StatusBadRequest, "index.html", s.indexData(from, to, "Unknown stop."))
+			s.render(w, http.StatusBadRequest, "index.html", s.indexData(from, to, criterion, "Unknown stop."))
 			return
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -289,6 +291,9 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	back := url.Values{}
 	from.set(back)
 	to.set(back)
+	if criterion != planner.Fastest {
+		back.Set("by", string(criterion))
+	}
 	searchURL := func(n int) string {
 		v := url.Values{"n": {strconv.Itoa(n)}}
 		from.set(v)

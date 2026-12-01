@@ -34,7 +34,13 @@
     <input type="hidden" id="to-point" name="to_point" value="{{.To.Point}}"{{if not .To.IsPoint}} disabled{{end}}>
     <input type="hidden" id="to-label" name="to_label" value="{{.To.Label}}"{{if not .To.IsPoint}} disabled{{end}}>
   </div>
-  <button type="submit" class="btn-primary search-submit">{{template "icon-search"}}<span class="spinner" aria-hidden="true"></span><span>Search connections</span></button>
+  <div class="search-actions">
+    <button type="submit" class="btn-primary search-submit">{{template "icon-search"}}<span class="spinner" aria-hidden="true"></span><span>Search connections</span></button>
+    <label class="sr-only" for="by">Find</label>
+    <select id="by" name="by" class="btn-primary by-select" title="What to optimise for">
+      {{range .Criteria}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Short}}</option>{{end}}
+    </select>
+  </div>
   <script id="stops-data" type="application/json">{{.Stops}}</script>
 </form>
 

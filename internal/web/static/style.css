@@ -352,26 +352,41 @@ button.chip-body:hover { background: var(--hover); }
 .route-summary { margin: 4px 0 10px; }
 
 .results-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-.results-controls .sort-pill { margin-bottom: 0; }
 .alt-form { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
 
-.sort-pill {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 12px; margin-bottom: 16px;
+.segmented {
+  display: inline-flex; padding: 3px; gap: 2px;
   border-radius: 999px;
-  background: var(--pill-bg); color: var(--pill-text);
-  font-size: .85rem;
+  background: var(--pill-bg);
+  font-size: .85rem; font-weight: 600;
   user-select: none;
 }
-.sort-pill select {
-  appearance: none; -webkit-appearance: none;
-  border: 0; padding: 0 16px 0 0; margin: 0;
-  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right center / 10px 6px;
-  color: inherit; font: inherit; font-weight: 600;
-  cursor: pointer;
+.segment { position: relative; cursor: pointer; }
+.segment input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.segment span {
+  display: block; padding: 4px 12px;
+  border-radius: 999px;
+  color: var(--pill-text);
+  transition: background .15s, color .15s;
 }
-.sort-pill select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
-.sort-pill option { color: initial; background: initial; }
+.segment:hover span { background: var(--hover); }
+.segment input:checked + span { background: var(--blue); color: #fff; }
+.segment input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.search-actions { display: flex; gap: 10px; margin-top: 20px; }
+.search .search-actions .btn-primary { margin-top: 0; }
+.search-actions .search-submit { flex: 1; min-width: 0; }
+.search-actions .by-select {
+  width: auto; flex: none;
+  appearance: none; -webkit-appearance: none;
+  padding: 16px 38px 16px 16px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 7px;
+}
+.by-select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.by-select option { color: initial; background: initial; font-weight: 400; }
 
 .journey-head {
   display: flex; justify-content: space-between; align-items: center;

@@ -16,11 +16,14 @@ with time-limited tickets. This app sorts by **earliest arrival** instead.
     geolocation as the start. Journeys then begin with a walk from your
     position to a nearby station (see [Starting from your location](#starting-from-your-location)).
     Coordinates are rounded to 4 decimals (~11 m) before they go into the URL.
+  - **Search mode:** a red dropdown next to the Search button picks
+    **Fastest** (arrival) or **Shortest** (trip, see [Shortest trip](#shortest-trip)).
+    The choice is kept when going back from results.
 - **Results screen:** every distinct combination of trips (~6 by default, up to 30 via `n`;
   "Show more connections" adds 6; it and the ↻ refresh button in the header
   reload the list in place, without a page reload), sorted by arrival time; on equal
-  arrival, the one departing earlier comes first. A "Find:" selector switches
-  between **Fastest arrival** and **Shortest trip** (see
+  arrival, the one departing earlier comes first. A Fastest | Shortest switch
+  changes between **Fastest arrival** and **Shortest trip** (see
   [Shortest trip](#shortest-trip)). Each card
   shows line badges in official colours, platforms, intermediate stop count,
   walking transfers and guaranteed connections. See
@@ -436,7 +439,7 @@ All templates and static files are embedded in the binary.
 
 | Route                         | Purpose                                                    |
 |-------------------------------|------------------------------------------------------------|
-| `GET /`                       | Search screen                                              |
+| `GET /[?by=shortest]`         | Search screen; `by` preselects the search mode             |
 | `GET /search?from=&to=[&here=LAT,LON][&alt=1][&n=N][&by=shortest]` | Results; `here` starts from coordinates, `alt=1` adds alternatives, `n` = number of connections (default 6, max 30), `by=shortest` picks the Shortest trip criterion (default: fastest arrival) |
 | `GET /map?j=`                 | Map of one journey (`j` = base64url JSON of the legs)      |
 | `GET /api/vehicles?lines=`    | Snapshot of all live vehicles of the given lines (JSON, for debugging) |

@@ -37,13 +37,14 @@ type resultsPage struct {
 type criterionOption struct {
 	Value    string
 	Label    string
+	Short    string
 	Selected bool
 }
 
 func criterionOptions(current planner.Criterion) []criterionOption {
 	out := make([]criterionOption, 0, len(planner.Criteria))
 	for _, c := range planner.Criteria {
-		out = append(out, criterionOption{Value: string(c), Label: c.Label(), Selected: c == current})
+		out = append(out, criterionOption{Value: string(c), Label: c.Label(), Short: c.ShortLabel(), Selected: c == current})
 	}
 	return out
 }

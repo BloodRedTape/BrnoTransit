@@ -32,6 +32,13 @@ func (c Criterion) Label() string {
 	return "Fastest arrival"
 }
 
+func (c Criterion) ShortLabel() string {
+	if c == Shortest {
+		return "Shortest"
+	}
+	return "Fastest"
+}
+
 type ranking struct {
 	betterOnSameTrips func(a, b raptor.Journey) bool
 	dominates         func(a, b raptor.Journey) bool

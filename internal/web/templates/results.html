@@ -7,12 +7,9 @@
 
 <p class="route-summary muted">{{.From.Name}} &rarr; {{.To.Name}}</p>
 <div class="results-controls">
-  <label class="sort-pill">
-    <span>Find:</span>
-    <select name="by" form="results-form" data-autosubmit>
-      {{range .Criteria}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-    </select>
-  </label>
+  <div class="segmented" role="radiogroup" aria-label="Find">
+    {{range .Criteria}}<label class="segment" title="{{.Label}}"><input type="radio" name="by" value="{{.Value}}" form="results-form" data-autosubmit{{if .Selected}} checked{{end}}><span>{{.Short}}</span></label>{{end}}
+  </div>
   <form id="results-form" class="alt-form" method="get" action="/search">
     {{template "endpoint-fields" .From}}
     {{template "endpoint-fields" .To}}
