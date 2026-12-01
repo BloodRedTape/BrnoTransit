@@ -1178,25 +1178,29 @@ function initGeolocation(form, from, myLocation) {
     field.classList.toggle("locating", on);
     from.input.placeholder = on ? "Locating…" : placeholder;
   };
+  let request = 0;
   const locate = (silent) => {
     if (busy && silent) return;
     if (!silent && !from.isPoint()) from.input.value = "";
     setBusy(true, silent);
+    const id = ++request;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (id !== request) return;
         setBusy(false, silent);
         if (silent && !replaceable()) return;
         const { latitude, longitude } = pos.coords;
         from.setPoint(`${latitude.toFixed(4)},${longitude.toFixed(4)}`, myLocation);
       },
       (err) => {
+        if (id !== request) return;
         setBusy(false, silent);
         if (silent) return;
         showFormError(form, err.code === err.PERMISSION_DENIED
           ? "Location access is blocked. Allow it in the browser settings."
           : "Could not get your location. Try again.");
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: silent ? 60000 : 0 },
     );
   };
   autoLocate(replaceable, () => locate(true));
