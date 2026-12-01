@@ -17,15 +17,20 @@ func (c Criterion) Label() string {
 
 type ranking struct {
 	betterOnSameTrips func(a, b raptor.Journey) bool
-	pruneMerged       func(js []raptor.Journey) []raptor.Journey
+	pruneMerged       func(js []raptor.Journey, alternatives bool) []raptor.Journey
 	less              func(a, b model.Journey) int
 }
 
 func (c Criterion) ranking() ranking {
 	return ranking{
 		betterOnSameTrips: earliestArrivalOnSameTrips,
-		pruneMerged:       dropDetours,
-		less:              byArrivalThenDeparture,
+		pruneMerged: func(js []raptor.Journey, alternatives bool) []raptor.Journey {
+			if !alternatives {
+				js = dropEarlierSameTrips(js)
+			}
+			return dropDetours(js)
+		},
+		less: byArrivalThenDeparture,
 	}
 }
 
@@ -61,6 +66,27 @@ func walkSeconds(j raptor.Journey) int32 {
 		}
 	}
 	return w
+}
+
+func dropEarlierSameTrips(js []raptor.Journey) []raptor.Journey {
+	keys := make([]string, len(js))
+	for i, j := range js {
+		keys[i] = tripSetKey(j)
+	}
+	var out []raptor.Journey
+	for i, x := range js {
+		dominated := false
+		for k, y := range js {
+			if k != i && keys[k] == keys[i] && y.Legs[0].Dep > x.Legs[0].Dep && y.Arr <= x.Arr && walkSeconds(y) <= walkSeconds(x) {
+				dominated = true
+				break
+			}
+		}
+		if !dominated {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 func dropDetours(js []raptor.Journey) []raptor.Journey {

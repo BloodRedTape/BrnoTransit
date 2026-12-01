@@ -166,12 +166,19 @@ Notes:
    or to the destination) are unaffected.
 7. **From your location, every nearby station is a start.** Each station
    with a platform within 400 m is searched as its own start, and the results
-   are merged. If the same bus 57 can be caught at Haškova (2 min walk) or at
-   Loosova (6 min walk), both are shown: you pick where to go. A connection is
-   dropped only if another one rides a strict subset of its trips, arrives no
-   later and leaves no earlier. Example: walk to Loosova, ride 57 one stop to
-   Haškova and change to 46 is dropped, because you can walk to Haškova and
-   take the same 46.
+   are merged. A connection from one station is dropped when another one:
+   - rides the same set of trips, leaves later, walks no more and arrives no
+     later. Example: the same bus 57 can be caught at Haškova (2 min walk) or
+     at Loosova (6 min walk, so you leave earlier); only Haškova is shown. The
+     same goes for walking 10 min to Šilingrovo náměstí for a tram 5 that
+     then passes Česká, 4 min away;
+   - or rides a strict subset of its trips, arrives no later and leaves no
+     earlier. Example: walk to Loosova, ride 57 one stop to Haškova and change
+     to 46 is dropped, because you can walk to Haškova and take the same 46.
+
+   If leaving later means walking more (or the other way round), both are
+   shown. With Alternatives on, the first check is off and the same trips
+   are shown from every station.
 
 **Limits.** The list covers connections arriving no later than the last of
 the ~N main ones (N = `n`, default 6, max 30; see Planner below), departing
@@ -272,12 +279,15 @@ A typical query takes 5–40 ms.
 2. The platforms are grouped by station. Each station is planned as a
    separate start: the full main search from above, with `Origin` holding
    only the footpaths to that station's platforms.
-3. The merged main connections are cut at the N-th earliest arrival.
+3. The merged main connections are pruned (step 5) and cut at the N-th
+   earliest arrival of what remains, so copies of the same trips from other
+   stations do not take places in the N.
 4. With Alternatives on, alternatives are searched per station within that
    station's remaining connections.
-5. Detours are dropped across the merged list (rule 7): a connection goes if
-   another one rides a strict subset of its trips, arrives no later and
-   leaves no earlier.
+5. The merged list is pruned (rule 7, `pruneMerged` of the criterion): first
+   the same trips boarded at a station you leave for earlier with no less
+   walking, then detours (a strict subset of the trips that arrives no later
+   and leaves no earlier).
 
 The cost grows with the number of nearby stations, typically 2–5, plus their
 alternatives.

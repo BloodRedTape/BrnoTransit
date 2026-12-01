@@ -258,7 +258,11 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 		}
 	}
 	if len(starts) > 1 {
-		cutoff := mergedCutoff(starts, wanted)
+		var merged []raptor.Journey
+		for _, s := range starts {
+			merged = append(merged, s.found...)
+		}
+		cutoff := nthArrival(rank.pruneMerged(merged, opts.Alternatives), wanted)
 		for i := range starts {
 			starts[i].found = arrivingBy(starts[i].found, cutoff)
 		}
@@ -273,7 +277,7 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 		all = append(all, found...)
 	}
 	if len(starts) > 1 {
-		all = rank.pruneMerged(all)
+		all = rank.pruneMerged(all, opts.Alternatives)
 	}
 	out := make([]model.Journey, 0, len(all))
 	for _, j := range all {
@@ -308,12 +312,10 @@ func (d *dataset) originStarts(fps []raptor.Footpath, base raptor.Options) []sta
 	return out
 }
 
-func mergedCutoff(starts []start, wanted int) int32 {
+func nthArrival(js []raptor.Journey, wanted int) int32 {
 	var arr []int32
-	for _, s := range starts {
-		for _, j := range s.found {
-			arr = append(arr, j.Arr)
-		}
+	for _, j := range js {
+		arr = append(arr, j.Arr)
 	}
 	if len(arr) == 0 {
 		return raptor.Infinity

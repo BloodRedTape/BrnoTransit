@@ -27,7 +27,7 @@ func TestOrigin_StartsWithWalkFromLocation(t *testing.T) {
 		boards("46", "Haškova", "10:58"),
 	))
 	r.expectSome("boards the 10:59 57 at Haškova", boards("57", "Haškova", "10:59"))
-	r.expectSome("boards the same 57 one stop earlier at Loosova, as a separate option", boards("57", "Loosova", "11:00"))
+	r.expectNone("boards the same 57 at Loosova, leaving earlier and walking more than to Haškova", boards("57", "Loosova", "11:00"))
 	r.expectNone("rides 57 from Loosova to Haškova just to change to 46, which is reachable on foot",
 		rides(ride{"57", "Loosova", "Haškova"}, ride{"46", "Haškova", "Štefánikova čtvrť"}, ride{"5", "Štefánikova čtvrť", "Dětská nemocnice"}))
 }
