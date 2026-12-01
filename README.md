@@ -151,13 +151,14 @@ Notes:
    rule 7).
 3. **Different trips → show each.** Every distinct set of trips gets its own
    best connection, and all of them are shown, even with the same arrival
-   time. For example, 57 → S3 and 57 → tram 9, both leaving at 11:09 and
-   arriving at 11:36, are both listed. So is 46 → tram 9 at 11:13, which uses
-   the same tram trip but a different bus.
+   time. For example, 57 → tram 9 at 11:09 and 46 → tram 9 at 11:13, which
+   uses the same tram trip but a different bus, are both listed (arriving at
+   11:36). The exception is rule 8: the same first vehicle arriving within a
+   minute.
 
-   This also holds when one of them arrives later: bus 46 at 11:13 → tram 9
-   (arrives 11:26) and the same bus 46 at 11:13 → tram 5 (arrives 11:29) are
-   both shown.
+   With Alternatives on this also holds when one of them arrives later: bus
+   46 at 11:13 → tram 9 (arrives 11:26) and the same bus 46 at 11:13 → tram 5
+   (arrives 11:29) are both shown.
 4. **Line numbers do not matter** for grouping; only the trips do. They are
    only used to look for alternatives: an alternative changes to a different
    line, not to a later vehicle of the same line. Waiting at the transfer for
@@ -184,11 +185,24 @@ Notes:
    If leaving later means walking more (or the other way round), both are
    shown. With Alternatives on, the first check is off and the same trips
    are shown from every station.
+8. **Same first vehicle, within a minute → the calmer one.** Connections
+   that start with the same trip and arrive within 1 minute of the earliest
+   of them count as equally fast; only one is shown, chosen by: fewer rides,
+   then less walking, then less waiting at transfers (then earlier arrival,
+   later departure). Example: bus 46 at 20:01 → tram 5 (20:22, waits 10 min
+   at Štefánikova čtvrť) and the same bus → tram 9 (20:23, waits 8 min at
+   Zemědělská): tram 9 is shown. Equal arrival counts too: 57 at 11:09 →
+   tram 9 beats 57 at 11:09 → S3 with a 397 m walk. With Alternatives on this
+   rule is off and both are shown.
+
+   The candidates come from the alternatives search (see Planner below),
+   which always runs; only groups that contain a main connection are kept,
+   and N is counted after the merge.
 
 **Limits.** The list covers connections arriving no later than the last of
 the ~N main ones (N = `n`, default 6, max 30; see Planner below), departing
-within 3 hours from now, with at most 6 rides each. With the default N = 6 that is up to 21 connections: 11 main plus 10
-alternatives. From your location these limits apply per start station, and
+within 3 hours from now, with at most 6 rides each. With the default N = 6
+that is up to 11 main connections, plus alternatives when they are on. From your location these limits apply per start station, and
 the merged list is cut at the N-th earliest arrival (see
 [Starting from your location](#starting-from-your-location)).
 
@@ -263,27 +277,39 @@ Routing uses **RAPTOR** (Round-bAsed Public Transit Optimized Router).
     if it departs at least `min_transfer_time` after you arrive, with no slack
     and no walking minimum. Results show these as "Guaranteed connection ·
     waits up to N min" (or "Timed connection" when the wait is 0).
-- **Planner** (`internal/planner/gtfs.go`)
-  - Repeats the search, each time departing one minute after the earliest
-    departure found in the previous search.
-  - Once N (default 6) distinct sets of trips are found, it keeps searching while new
-    connections arrive no later than the latest one already found, so the
-    tail of the list is cut by arrival, not by departure. Example: bus 57 at
-    11:39 and bus 46 at 11:43 both arrive at 11:56, and both are shown.
-  - Guardrails: at most 5 such extra connections (N + 5 in total), 14 + N searches,
-    and a 3-hour departure window.
-  - **Alternatives** (rule 3). For every connection found, each ride except
-    the first is replaced in turn: the search is repeated from the same
-    departure with that ride's line excluded. Example: from 46 → tram 9 this
-    finds 46 → tram 5. New connections are explored the same way, with their
-    exclusions accumulated. Only connections arriving no later than the last
-    main one are kept.
-  - Guardrails for alternatives: at most 5·N/3 new connections and 5·N extra
-    searches.
-  - Search time is truncated to the current minute, so a vehicle departing
-    this minute is still offered.
-  - Results are grouped by their set of trips as they come in, keeping the
-    best of each group (rule 2). The count above is taken after grouping.
+- **Planner** (`internal/planner/generate.go`, `gtfs.go`). Pipeline:
+  **generate everything → filter by criterion and the Alternatives toggle →
+  cut at N → sort.** The toggle never changes what is searched, only what is
+  shown.
+  1. **Main connections.** Repeats the search, each time departing one
+     minute after the earliest departure found in the previous search.
+     Search time is truncated to the current minute, so a vehicle departing
+     this minute is still offered.
+  2. **Alternatives, first level, for every new main connection** (no
+     budget). Each ride except the first is replaced in turn: the search is
+     repeated from the same departure with that ride's line excluded, at
+     most the same number of rides, arriving at most 5 minutes later.
+     Example: from 46 → tram 9 this finds 46 → tram 5.
+  3. Everything goes into one pool, grouped by set of trips (rule 2) and
+     marked *main* or *alternative* (a set found as both is main).
+  4. **Counting N** uses what would be shown with Alternatives off (step 6).
+     Once N are there, it keeps searching while new connections arrive no
+     later than the latest one already shown, so the tail is cut by arrival,
+     not by departure. Example: bus 57 at 11:39 and bus 46 at 11:43 both
+     arrive at 11:56, and both are shown. Guardrails: N + 5 connections,
+     14 + N searches, a 3-hour departure window.
+  5. **Deeper alternatives.** The alternatives found are explored the same
+     way, with their exclusions accumulated, until the budget runs out
+     (5·N/3 new connections, 5·N searches). These arrive no later than the
+     last connection shown.
+  6. **What is shown** (`pool.shown`):
+     - Alternatives off, `Fastest`: groups by rule 8 (same first trip,
+       within 1 minute) over main connections and alternatives; a group is
+       kept only if it contains a main connection, and shows its calmer
+       member. Alternatives that are not in such a group are hidden.
+     - Alternatives off, `Shortest`: the Pareto front of main connections.
+     - Alternatives on: main connections (`Shortest`: their Pareto front)
+       plus every alternative arriving no later than the last of them.
 - **Criteria** (`internal/planner/criteria.go`). Generating candidates
   (RAPTOR, planner iterations, alternatives) is separate from choosing and
   ordering them. `planner.Criterion` selects how connections are compared;
@@ -295,7 +321,7 @@ Routing uses **RAPTOR** (Round-bAsed Public Transit Optimized Router).
   - what is pruned after merging several start stations (rule 7);
   - the final order (rule 5), applied by `planner.Sort` at the end of `Plan`.
 
-A typical query takes 5–40 ms.
+A typical query takes 10–40 ms (alternatives are always searched).
 
 ### Starting from your location
 
@@ -306,20 +332,20 @@ A typical query takes 5–40 ms.
    walking speed, detour factor and 60 s minimum as other footpaths. No stop
    in range means no connections.
 2. The platforms are grouped by station. Each station is planned as a
-   separate start: the full main search from above, with `Origin` holding
-   only the footpaths to that station's platforms.
-3. The merged main connections are pruned (step 5) and cut at the N-th
-   earliest arrival of what remains, so copies of the same trips from other
-   stations do not take places in the N.
-4. With Alternatives on, alternatives are searched per station within that
-   station's remaining connections.
+   separate start: the full generation from above (with alternatives), with
+   `Origin` holding only the footpaths to that station's platforms.
+3. What each station would show with Alternatives off is merged, pruned
+   (step 5, as with Alternatives off) and cut at the N-th earliest arrival
+   of what remains, so copies of the same trips from other stations do not
+   take places in the N.
+4. Each station's shown list (according to the toggle) is cut at that
+   arrival and merged.
 5. The merged list is pruned (rule 7, `pruneMerged` of the criterion): first
    the same trips boarded at a station you leave for earlier with no less
    walking, then detours (a strict subset of the trips that arrives no later
    and leaves no earlier).
 
-The cost grows with the number of nearby stations, typically 2–5, plus their
-alternatives.
+The cost grows with the number of nearby stations, typically 2–5.
 
 ## Tests
 

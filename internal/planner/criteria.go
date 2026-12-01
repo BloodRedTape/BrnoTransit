@@ -44,6 +44,7 @@ type ranking struct {
 	dominates         func(a, b raptor.Journey) bool
 	pruneMerged       func(js []raptor.Journey, alternatives bool) []raptor.Journey
 	less              func(a, b model.Journey) int
+	nearTolerance     int32
 }
 
 func (r ranking) front(js []raptor.Journey) []raptor.Journey {
@@ -75,8 +76,42 @@ func (c Criterion) ranking() ranking {
 			}
 			return dropDetours(js)
 		},
-		less: byArrivalThenDeparture,
+		less:          byArrivalThenDeparture,
+		nearTolerance: 60,
 	}
+}
+
+func calmer(a, b raptor.Journey) bool {
+	if ra, rb := a.Rides(), b.Rides(); ra != rb {
+		return ra < rb
+	}
+	if wa, wb := walkSeconds(a), walkSeconds(b); wa != wb {
+		return wa < wb
+	}
+	if wa, wb := waitSeconds(a), waitSeconds(b); wa != wb {
+		return wa < wb
+	}
+	if a.Arr != b.Arr {
+		return a.Arr < b.Arr
+	}
+	return a.Legs[0].Dep > b.Legs[0].Dep
+}
+
+func waitSeconds(j raptor.Journey) int32 {
+	var w int32
+	for i := 1; i < len(j.Legs); i++ {
+		w += j.Legs[i].Dep - j.Legs[i-1].Arr
+	}
+	return w
+}
+
+func firstRide(j raptor.Journey) int64 {
+	for _, l := range j.Legs {
+		if !l.Walk {
+			return raptor.TripKey(l.Route, l.Trip)
+		}
+	}
+	return -1
 }
 
 func leavesLaterArrivesSooner(a, b raptor.Journey) bool {

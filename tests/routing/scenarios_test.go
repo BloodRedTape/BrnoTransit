@@ -62,7 +62,7 @@ func TestHaskovaToDetskaNemocnice_NoAlternativesByDefault(t *testing.T) {
 func TestHaskovaToHlavniNadrazi_Bus57ThenTram9AlongsideTrain(t *testing.T) {
 	r := plan(t, "Haškova", "Hlavní nádraží", "2026-11-22 10:53")
 
-	r.expectSome("rides 57 at 11:09 and then train S3", and(boards("57", "Haškova", "11:09"), func(j model.Journey) bool {
+	r.expectNone("rides 57 at 11:09 and then train S3, same bus and arrival as tram 9 but with a 397 m walk", and(boards("57", "Haškova", "11:09"), func(j model.Journey) bool {
 		return j.Legs[len(j.Legs)-1].Line.Name == "S3"
 	}))
 	r.expectSome("rides 57 at 11:09 and changes to tram 9 at Halasovo náměstí",

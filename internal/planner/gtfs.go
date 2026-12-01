@@ -253,28 +253,24 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 	for i := range starts {
 		s := &starts[i]
 		var err error
-		if s.found, err = mainSearch(ctx, tt, s.sources, targets, t0, limit, s.opts, wanted, rank); err != nil {
+		if s.pool, err = generate(ctx, tt, s.sources, targets, t0, limit, s.opts, wanted, rank); err != nil {
 			return nil, err
-		}
-	}
-	if len(starts) > 1 {
-		var merged []raptor.Journey
-		for _, s := range starts {
-			merged = append(merged, s.found...)
-		}
-		cutoff := nthArrival(rank.pruneMerged(merged, opts.Alternatives), wanted)
-		for i := range starts {
-			starts[i].found = arrivingBy(starts[i].found, cutoff)
 		}
 	}
 
 	var all []raptor.Journey
-	for _, s := range starts {
-		found := s.found
-		if opts.Alternatives {
-			found = addAlternatives(ctx, tt, s.sources, targets, found, limit, s.opts, wanted, rank)
+	if len(starts) == 1 {
+		p := starts[0].pool
+		all = p.shown(opts.Alternatives, latestArrival(p.shown(false, raptor.Infinity)))
+	} else {
+		var merged []raptor.Journey
+		for _, s := range starts {
+			merged = append(merged, s.pool.shown(false, raptor.Infinity)...)
 		}
-		all = append(all, found...)
+		cutoff := nthArrival(rank.pruneMerged(merged, false), wanted)
+		for _, s := range starts {
+			all = append(all, arrivingBy(s.pool.shown(opts.Alternatives, cutoff), cutoff)...)
+		}
 	}
 	if len(starts) > 1 {
 		all = rank.pruneMerged(all, opts.Alternatives)
@@ -290,7 +286,7 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 type start struct {
 	sources []int32
 	opts    raptor.Options
-	found   []raptor.Journey
+	pool    *pool
 }
 
 func (d *dataset) originStarts(fps []raptor.Footpath, base raptor.Options) []start {
@@ -332,136 +328,6 @@ func arrivingBy(js []raptor.Journey, cutoff int32) []raptor.Journey {
 		}
 	}
 	return out
-}
-
-func mainSearch(ctx context.Context, tt *raptor.Timetable, sources, targets []int32, t0, limit int32, base raptor.Options, wanted int, rank ranking) ([]raptor.Journey, error) {
-	maxIterations := baseIterations + wanted
-	bySet := map[string]int{}
-	var found []raptor.Journey
-	t := t0
-	cutoff := int32(raptor.Infinity)
-	kept := found
-	for iter := 0; iter < maxIterations && len(kept) < wanted+maxExtra && t <= limit; iter++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		js := tt.SearchWith(sources, targets, t, base)
-		if len(js) == 0 {
-			break
-		}
-		next := int32(raptor.Infinity)
-		added := false
-		for _, j := range js {
-			j = alignInitialWalk(j)
-			if dep := j.Legs[0].Dep; dep < next {
-				next = dep
-			}
-			if j.Legs[0].Dep > limit || j.Arr > cutoff {
-				continue
-			}
-			key := tripSetKey(j)
-			if i, ok := bySet[key]; !ok {
-				if len(rank.front(found)) >= wanted+maxExtra {
-					continue
-				}
-				bySet[key] = len(found)
-				found = append(found, j)
-				added = added || slices.ContainsFunc(rank.front(found), func(k raptor.Journey) bool { return tripSetKey(k) == key })
-			} else if rank.betterOnSameTrips(j, found[i]) {
-				found[i] = j
-			}
-		}
-		kept = rank.front(found)
-		if len(kept) >= wanted {
-			if cutoff != raptor.Infinity && !added {
-				break
-			}
-			cutoff = latestArrival(kept)
-		}
-		if next < t {
-			next = t
-		}
-		if next >= limit {
-			break
-		}
-		t = next + 60
-	}
-	return rank.front(found), nil
-}
-
-func addAlternatives(ctx context.Context, tt *raptor.Timetable, sources, targets []int32, found []raptor.Journey, limit int32, base raptor.Options, wanted int, rank ranking) []raptor.Journey {
-	maxAlternatives := altPer3Wanted * wanted / 3
-	maxAltSearches := altSearchesPerW * wanted
-	if len(found) == 0 {
-		return found
-	}
-	bySet := make(map[string]int, len(found))
-	for i, j := range found {
-		bySet[tripSetKey(j)] = i
-	}
-	cutoff := latestArrival(found)
-	type node struct {
-		j, root  raptor.Journey
-		excluded map[int32]bool
-	}
-	queue := make([]node, 0, len(found))
-	for _, j := range found {
-		queue = append(queue, node{j: j, root: j})
-	}
-	tried := map[string]bool{}
-	searches, added := 0, 0
-	for len(queue) > 0 && searches < maxAltSearches && added < maxAlternatives && ctx.Err() == nil {
-		n := queue[0]
-		queue = queue[1:]
-		var lines []int32
-		for _, l := range n.j.Legs {
-			if !l.Walk {
-				lines = append(lines, tt.Routes[l.Route].GTFSRoute)
-			}
-		}
-		for _, line := range lines[min(1, len(lines)):] {
-			excluded := make(map[int32]bool, len(n.excluded)+1)
-			for k := range n.excluded {
-				excluded[k] = true
-			}
-			excluded[line] = true
-			dep := n.j.Legs[0].Dep
-			key := exclusionKey(dep, excluded)
-			if tried[key] {
-				continue
-			}
-			tried[key] = true
-			if searches >= maxAltSearches || added >= maxAlternatives {
-				break
-			}
-			searches++
-			arriveBy := min(cutoff, n.root.Arr+int32(altTolerance/time.Second))
-			o := base
-			o.MaxRides, o.ArriveBy, o.ExcludedLines = n.root.Rides(), arriveBy, excluded
-			js := tt.SearchWith(sources, targets, dep, o)
-			for _, j := range js {
-				j = alignInitialWalk(j)
-				if j.Legs[0].Dep > limit || j.Arr > arriveBy {
-					continue
-				}
-				key := tripSetKey(j)
-				if i, ok := bySet[key]; ok {
-					if rank.betterOnSameTrips(j, found[i]) {
-						found[i] = j
-					}
-					continue
-				}
-				if added >= maxAlternatives {
-					break
-				}
-				bySet[key] = len(found)
-				found = append(found, j)
-				added++
-				queue = append(queue, node{j: j, root: n.root, excluded: excluded})
-			}
-		}
-	}
-	return found
 }
 
 func exclusionKey(dep int32, excluded map[int32]bool) string {
