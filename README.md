@@ -198,10 +198,33 @@ Notes:
    The candidates come from the alternatives search (see Planner below),
    which always runs; only groups that contain a main connection are kept,
    and N is counted after the merge.
+9. **No transfer waits longer than 30 minutes.** A connection that waits
+   more than 30 minutes between two legs is never shown, in any mode. The
+   wait before the first ride does not count (you are still at home or at
+   your stop). Example: at 00:27, the night bus N92 at 00:40 reaches
+   Rosického náměstí at 01:11, but the first bus 67 leaves at 05:23. That is
+   dropped; N92 at 04:40 (12 min wait) to the same 67 is shown instead.
+10. **Long walk to a point destination, when it pays off.** When the
+    destination is a point on the map, the last walk may start at any stop
+    within 2.5 km (estimated: 1.3 m/s, detour factor 1.25; not routed via
+    Mapy). Such a connection is shown only if it arrives at least 15 minutes
+    earlier than the best usual connection (last walk up to 400 m) you can
+    catch leaving no earlier. Example: at 00:27 the usual way arrives at
+    05:31 (rule 9), while N92 → N98 to Jundrovský most and a 579 m walk
+    arrives at 01:20. In the daytime the next tram is minutes away, so long
+    walks practically never show up. They count towards N. If no stop is
+    within 400 m of the destination, the 2.5 km radius is used for all
+    connections.
+
+    These come from a separate search pass (otherwise RAPTOR would prune
+    "tram to the door" in favour of a walk one minute faster), over
+    departures up to the last one among the usual connections.
 
 **Limits.** The list covers connections arriving no later than the last of
 the ~N main ones (N = `n`, default 6, max 30; see Planner below), departing
-within 3 hours from now, with at most 6 rides each. With the default N = 6
+within 3 hours of the first connection shown, with at most 6 rides each.
+Until a first connection is found, departures up to 12 hours ahead are
+searched (at night the first usable one may be hours away). With the default N = 6
 that is up to 11 main connections, plus alternatives when they are on. From your location these limits apply per start station, and
 the merged list is cut at the N-th earliest arrival (see
 [Starting from your location](#starting-from-your-location)).
@@ -292,12 +315,16 @@ Routing uses **RAPTOR** (Round-bAsed Public Transit Optimized Router).
      Example: from 46 → tram 9 this finds 46 → tram 5.
   3. Everything goes into one pool, grouped by set of trips (rule 2) and
      marked *main* or *alternative* (a set found as both is main).
+     Connections waiting more than 30 minutes at a transfer (rule 9) never
+     enter the pool.
   4. **Counting N** uses what would be shown with Alternatives off (step 6).
      Once N are there, it keeps searching while new connections arrive no
      later than the latest one already shown, so the tail is cut by arrival,
      not by departure. Example: bus 57 at 11:39 and bus 46 at 11:43 both
      arrive at 11:56, and both are shown. Guardrails: N + 5 connections,
-     14 + N searches, a 3-hour departure window.
+     14 + N searches, departures within 3 hours of the first connection
+     shown. While nothing usable is found yet, the search goes up to 12 hours
+     ahead with up to 3·(14 + N) searches.
   5. **Deeper alternatives.** The alternatives found are explored the same
      way, with their exclusions accumulated, until the budget runs out
      (5·N/3 new connections, 5·N searches). These arrive no later than the

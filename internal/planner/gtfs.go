@@ -29,6 +29,12 @@ const (
 	searchWindow    = 3 * time.Hour
 	refreshInterval = 10 * time.Minute
 	transferSlack   = 1 * time.Minute
+
+	maxTransferWait      = int32(30 * time.Minute / time.Second)
+	longWalkMeters       = 2500.0
+	longWalkGain         = int32(15 * time.Minute / time.Second)
+	maxFirstDeparture    = 12 * time.Hour
+	idleIterationsFactor = 3
 )
 
 type GTFSPlanner struct {
@@ -217,8 +223,13 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 	base := raptor.Options{MaxRides: maxRides, TransferSlack: int32(transferSlack / time.Second)}
 	ti := -1
 	var targets []int32
+	var longDest []raptor.Footpath
 	if opts.Destination != nil {
 		base.Destination = p.pointWalks(ctx, d, *opts.Destination, false)
+		longDest = d.longWalksTo(*opts.Destination, base.Destination)
+		if len(base.Destination) == 0 {
+			base.Destination, longDest = longDest, nil
+		}
 		if len(base.Destination) == 0 {
 			return nil, nil
 		}
@@ -248,30 +259,66 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 	depart = depart.In(d.loc).Truncate(time.Minute)
 	tt := d.timetable(depart)
 	t0 := int32(depart.Sub(tt.Base) / time.Second)
-	limit := t0 + int32(searchWindow/time.Second)
+	window := int32(searchWindow / time.Second)
 
 	for i := range starts {
 		s := &starts[i]
 		var err error
-		if s.pool, err = generate(ctx, tt, s.sources, targets, t0, limit, s.opts, wanted, rank); err != nil {
+		if s.pool, err = generate(ctx, tt, s.sources, targets, t0, window, s.opts, wanted, rank); err != nil {
 			return nil, err
 		}
 	}
 
-	var all []raptor.Journey
-	if len(starts) == 1 {
-		p := starts[0].pool
-		all = p.shown(opts.Alternatives, latestArrival(p.shown(false, raptor.Infinity)))
-	} else {
-		var merged []raptor.Journey
-		for _, s := range starts {
-			merged = append(merged, s.pool.shown(false, raptor.Infinity)...)
+	var strict []raptor.Journey
+	for _, s := range starts {
+		strict = append(strict, s.pool.shown(false, raptor.Infinity)...)
+	}
+	if len(starts) > 1 {
+		strict = rank.pruneMerged(strict, false)
+	}
+
+	var long []raptor.Journey
+	if len(longDest) > 0 {
+		short := make(map[int32]bool, len(base.Destination))
+		for _, fp := range base.Destination {
+			short[fp.To] = true
 		}
-		cutoff := nthArrival(rank.pruneMerged(merged, false), wanted)
+		worthIt := func(j raptor.Journey) bool {
+			last := j.Legs[len(j.Legs)-1]
+			return last.Walk && !short[last.From] && j.Arr+longWalkGain <= bestArrivalLeavingFrom(strict, j.Legs[0].Dep)
+		}
+		until := int32(raptor.Infinity)
+		if len(strict) > 0 {
+			until = latestDeparture(strict)
+		}
 		for _, s := range starts {
-			all = append(all, arrivingBy(s.pool.shown(opts.Alternatives, cutoff), cutoff)...)
+			o := s.opts
+			o.Destination = longDest
+			long = append(long, longFinish(ctx, tt, s.sources, t0, until, o, worthIt, wanted, rank)...)
 		}
 	}
+
+	combined := append(append([]raptor.Journey(nil), strict...), long...)
+	if len(starts) > 1 {
+		combined = rank.pruneMerged(combined, false)
+	}
+	var cutoff int32
+	if len(starts) == 1 && len(long) == 0 {
+		cutoff = latestArrival(combined)
+	} else {
+		cutoff = nthArrival(combined, wanted)
+	}
+	lastDep := earliestDeparture(combined) + window
+
+	var all []raptor.Journey
+	for _, s := range starts {
+		all = append(all, s.pool.shown(opts.Alternatives, cutoff)...)
+	}
+	all = append(all, long...)
+	if len(starts) > 1 || len(long) > 0 {
+		all = arrivingBy(all, cutoff)
+	}
+	all = departingBy(all, lastDep)
 	if len(starts) > 1 {
 		all = rank.pruneMerged(all, opts.Alternatives)
 	}
@@ -318,6 +365,34 @@ func nthArrival(js []raptor.Journey, wanted int) int32 {
 	}
 	slices.Sort(arr)
 	return arr[min(wanted, len(arr))-1]
+}
+
+func latestDeparture(js []raptor.Journey) int32 {
+	var last int32
+	for _, j := range js {
+		last = max(last, j.Legs[0].Dep)
+	}
+	return last
+}
+
+func departingBy(js []raptor.Journey, last int32) []raptor.Journey {
+	var out []raptor.Journey
+	for _, j := range js {
+		if j.Legs[0].Dep <= last {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+func bestArrivalLeavingFrom(js []raptor.Journey, dep int32) int32 {
+	best := int32(raptor.Infinity)
+	for _, j := range js {
+		if j.Legs[0].Dep >= dep {
+			best = min(best, j.Arr)
+		}
+	}
+	return best
 }
 
 func arrivingBy(js []raptor.Journey, cutoff int32) []raptor.Journey {

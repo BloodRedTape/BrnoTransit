@@ -25,6 +25,9 @@ func (p *pool) has(j raptor.Journey) bool {
 }
 
 func (p *pool) put(j raptor.Journey, alt bool) bool {
+	if longestTransferWait(j) > maxTransferWait {
+		return false
+	}
 	key := tripSetKey(j)
 	if i, ok := p.bySet[key]; ok {
 		if p.rank.betterOnSameTrips(j, p.js[i]) {
@@ -67,8 +70,9 @@ func (p *pool) shown(alternatives bool, cutoff int32) []raptor.Journey {
 	return p.rank.front(p.mains())
 }
 
-func generate(ctx context.Context, tt *raptor.Timetable, sources, targets []int32, t0, limit int32, base raptor.Options, wanted int, rank ranking) (*pool, error) {
+func generate(ctx context.Context, tt *raptor.Timetable, sources, targets []int32, t0, window int32, base raptor.Options, wanted int, rank ranking) (*pool, error) {
 	p := newPool(rank)
+	limit := t0 + int32(maxFirstDeparture/time.Second)
 	alts := &altSearch{
 		tt: tt, sources: sources, targets: targets, limit: limit, base: base, pool: p,
 		cutoff:      raptor.Infinity,
@@ -79,10 +83,16 @@ func generate(ctx context.Context, tt *raptor.Timetable, sources, targets []int3
 	strict := func() []raptor.Journey { return p.shown(false, raptor.Infinity) }
 
 	maxIterations := baseIterations + wanted
+	maxIdle := idleIterationsFactor * maxIterations
 	t := t0
 	cutoff := int32(raptor.Infinity)
 	var kept []raptor.Journey
-	for iter := 0; iter < maxIterations && len(kept) < wanted+maxExtra && t <= limit; iter++ {
+	for iter, idle := 0, 0; iter < maxIterations && idle < maxIdle && len(kept) < wanted+maxExtra && t <= limit; {
+		if len(kept) == 0 {
+			idle++
+		} else {
+			iter++
+		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -107,7 +117,12 @@ func generate(ctx context.Context, tt *raptor.Timetable, sources, targets []int3
 				alts.expand(ctx, altNode{j: j, root: j}, false)
 			}
 		}
+		hadNone := len(kept) == 0
 		kept = strict()
+		if hadNone && len(kept) > 0 {
+			limit = earliestDeparture(kept) + window
+			alts.limit = limit
+		}
 		added := false
 		for _, j := range kept {
 			if !before[tripSetKey(j)] {
@@ -137,6 +152,44 @@ func generate(ctx context.Context, tt *raptor.Timetable, sources, targets []int3
 		alts.expand(ctx, n, true)
 	}
 	return p, nil
+}
+
+func longFinish(ctx context.Context, tt *raptor.Timetable, sources []int32, t0, until int32, o raptor.Options, worthIt func(raptor.Journey) bool, wanted int, rank ranking) []raptor.Journey {
+	p := newPool(rank)
+	limit := min(until, t0+int32(maxFirstDeparture/time.Second))
+	t := t0
+	for iter := 0; iter < baseIterations+wanted && len(p.js) < wanted+maxExtra && t <= limit && ctx.Err() == nil; iter++ {
+		js := tt.SearchWith(sources, nil, t, o)
+		if len(js) == 0 {
+			break
+		}
+		next := int32(raptor.Infinity)
+		for _, j := range js {
+			j = alignInitialWalk(j)
+			next = min(next, j.Legs[0].Dep)
+			if worthIt(j) {
+				p.put(j, false)
+			}
+		}
+		t = max(next, t) + 60
+	}
+	return p.mains()
+}
+
+func earliestDeparture(js []raptor.Journey) int32 {
+	first := int32(raptor.Infinity)
+	for _, j := range js {
+		first = min(first, j.Legs[0].Dep)
+	}
+	return first
+}
+
+func longestTransferWait(j raptor.Journey) int32 {
+	var w int32
+	for i := 1; i < len(j.Legs); i++ {
+		w = max(w, j.Legs[i].Dep-j.Legs[i-1].Arr)
+	}
+	return w
 }
 
 func tripSetKeys(js []raptor.Journey) map[string]bool {

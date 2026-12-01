@@ -2,6 +2,7 @@ package routing
 
 import (
 	"testing"
+	"time"
 
 	"brnotransport/internal/model"
 	"brnotransport/internal/planner"
@@ -37,6 +38,33 @@ func TestDestination_FromLocationToPoint(t *testing.T) {
 			t.Errorf("journey #%d does not go from %s to %s", i+1, planner.OriginName, planner.DestinationName)
 		}
 	}
+}
+
+const (
+	nearBrechtovaLat, nearBrechtovaLon = 49.2343, 16.6271
+	dormLat, dormLon                   = 49.21006, 16.55045
+)
+
+func TestDestination_NightLongWalkFromJundrovskyMost(t *testing.T) {
+	r := plan(t, "", "", "2026-12-02 00:45", planner.Options{
+		Origin:      &model.Point{Lat: nearBrechtovaLat, Lon: nearBrechtovaLon},
+		Destination: &model.Point{Lat: dormLat, Lon: dormLon},
+	})
+
+	r.expectSome("walks to Brechtova, rides N92 at 01:41 to Hlavní nádraží, N98 to Jundrovský most and walks to the point", and(
+		walks(planner.OriginName, "Brechtova"),
+		boards("N92", "Brechtova", "01:41"),
+		rides(ride{"N92", "Brechtova", "Hlavní nádraží"}, ride{"N98", "Hlavní nádraží", "Jundrovský most"}),
+		walks("Jundrovský most", planner.DestinationName),
+	))
+	r.expectNone("waits more than 30 min at a transfer", func(j model.Journey) bool {
+		for k := 1; k < len(j.Legs); k++ {
+			if j.Legs[k].Depart.Sub(j.Legs[k-1].Arrive) > 30*time.Minute {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 func TestDestination_NoStopWithinRadius(t *testing.T) {

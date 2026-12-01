@@ -61,10 +61,14 @@ func (n *Network) walkBetween(from, to int32) (dur, meters int32) {
 }
 
 func (n *Network) FootpathsFrom(lat, lon float64) []Footpath {
+	return n.FootpathsWithin(lat, lon, walkRadiusMeters)
+}
+
+func (n *Network) FootpathsWithin(lat, lon, radius float64) []Footpath {
 	here := gtfs.Stop{Lat: lat, Lon: lon}
 	var out []Footpath
 	for i, s := range n.Feed.Stops {
-		if !n.UsedStops[i] || Distance(here, s) > walkRadiusMeters {
+		if !n.UsedStops[i] || Distance(here, s) > radius {
 			continue
 		}
 		d := Distance(here, s) * walkDetour

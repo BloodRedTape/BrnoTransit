@@ -18,6 +18,20 @@ type WalkMatrix interface {
 
 func (p *GTFSPlanner) SetWalkMatrix(w WalkMatrix) { p.walks = w }
 
+func (d *dataset) longWalksTo(pt model.Point, routed []raptor.Footpath) []raptor.Footpath {
+	known := make(map[int32]raptor.Footpath, len(routed))
+	for _, fp := range routed {
+		known[fp.To] = fp
+	}
+	fps := d.net.FootpathsWithin(pt.Lat, pt.Lon, longWalkMeters)
+	for i, fp := range fps {
+		if r, ok := known[fp.To]; ok {
+			fps[i] = r
+		}
+	}
+	return fps
+}
+
 func (p *GTFSPlanner) pointWalks(ctx context.Context, d *dataset, pt model.Point, outbound bool) []raptor.Footpath {
 	fps := d.net.FootpathsFrom(pt.Lat, pt.Lon)
 	if !routedPointWalks || p.walks == nil || len(fps) == 0 {
