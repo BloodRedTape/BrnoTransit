@@ -103,6 +103,7 @@ func (m *MockPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 			journeys = append(journeys, directJourney(rng, src, dst, start))
 		}
 	}
+	Sort(opts.criterion(), journeys)
 	return journeys, nil
 }
 

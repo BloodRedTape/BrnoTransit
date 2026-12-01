@@ -266,7 +266,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	now := s.now().In(s.loc)
 	ctx, cancel := context.WithTimeout(r.Context(), planTimeout)
 	defer cancel()
-	opts := planner.Options{Alternatives: alternatives, Origin: from.place(), Destination: to.place(), Count: count}
+	opts := planner.Options{Alternatives: alternatives, Origin: from.place(), Destination: to.place(), Count: count, Criterion: planner.Fastest}
 	journeys, err := s.planner.Plan(ctx, from.Name(), to.Name(), now, opts)
 	if err != nil {
 		if errors.Is(err, planner.ErrUnknownStop) {
@@ -285,8 +285,6 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "planning failed", http.StatusInternalServerError)
 		return
 	}
-	SortByEarliestArrival(journeys)
-
 	back := url.Values{}
 	from.set(back)
 	to.set(back)
@@ -308,7 +306,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		From:         from,
 		To:           to,
 		BackURL:      "/?" + back.Encode(),
-		SortedBy:     "Fastest arrival",
+		SortedBy:     opts.Criterion.Label(),
 		Alternatives: alternatives,
 		Count:        count,
 		MoreURL:      moreURL,

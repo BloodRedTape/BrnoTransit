@@ -230,6 +230,7 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 		targets = d.stations[ti].children
 	}
 	wanted := opts.count()
+	rank := opts.criterion().ranking()
 	var starts []start
 	if opts.Origin != nil {
 		starts = d.originStarts(p.pointWalks(ctx, d, *opts.Origin, true), base)
@@ -252,7 +253,7 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 	for i := range starts {
 		s := &starts[i]
 		var err error
-		if s.found, err = mainSearch(ctx, tt, s.sources, targets, t0, limit, s.opts, wanted); err != nil {
+		if s.found, err = mainSearch(ctx, tt, s.sources, targets, t0, limit, s.opts, wanted, rank); err != nil {
 			return nil, err
 		}
 	}
@@ -267,53 +268,19 @@ func (p *GTFSPlanner) Plan(ctx context.Context, from, to string, depart time.Tim
 	for _, s := range starts {
 		found := s.found
 		if opts.Alternatives {
-			found = addAlternatives(ctx, tt, s.sources, targets, found, limit, s.opts, wanted)
+			found = addAlternatives(ctx, tt, s.sources, targets, found, limit, s.opts, wanted, rank)
 		}
 		all = append(all, found...)
 	}
 	if len(starts) > 1 {
-		all = dropDetours(all)
+		all = rank.pruneMerged(all)
 	}
 	out := make([]model.Journey, 0, len(all))
 	for _, j := range all {
 		out = append(out, d.toModel(tt, j, opts, pointLabel(from, OriginName), pointLabel(to, DestinationName)))
 	}
+	Sort(opts.criterion(), out)
 	return out, nil
-}
-
-func dropDetours(js []raptor.Journey) []raptor.Journey {
-	sets := make([]map[int64]bool, len(js))
-	for i, j := range js {
-		sets[i] = map[int64]bool{}
-		for _, l := range j.Legs {
-			if !l.Walk {
-				sets[i][raptor.TripKey(l.Route, l.Trip)] = true
-			}
-		}
-	}
-	var out []raptor.Journey
-	for i, a := range js {
-		dominated := false
-		for k, b := range js {
-			if len(sets[k]) < len(sets[i]) && b.Arr <= a.Arr && b.Legs[0].Dep >= a.Legs[0].Dep && subset(sets[k], sets[i]) {
-				dominated = true
-				break
-			}
-		}
-		if !dominated {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
-func subset(a, b map[int64]bool) bool {
-	for k := range a {
-		if !b[k] {
-			return false
-		}
-	}
-	return true
 }
 
 type start struct {
@@ -365,7 +332,7 @@ func arrivingBy(js []raptor.Journey, cutoff int32) []raptor.Journey {
 	return out
 }
 
-func mainSearch(ctx context.Context, tt *raptor.Timetable, sources, targets []int32, t0, limit int32, base raptor.Options, wanted int) ([]raptor.Journey, error) {
+func mainSearch(ctx context.Context, tt *raptor.Timetable, sources, targets []int32, t0, limit int32, base raptor.Options, wanted int, rank ranking) ([]raptor.Journey, error) {
 	maxIterations := baseIterations + wanted
 	bySet := map[string]int{}
 	var found []raptor.Journey
@@ -397,7 +364,7 @@ func mainSearch(ctx context.Context, tt *raptor.Timetable, sources, targets []in
 				bySet[key] = len(found)
 				found = append(found, j)
 				added = true
-			} else if betterOnSameTrips(j, found[i]) {
+			} else if rank.betterOnSameTrips(j, found[i]) {
 				found[i] = j
 			}
 		}
@@ -418,7 +385,7 @@ func mainSearch(ctx context.Context, tt *raptor.Timetable, sources, targets []in
 	return found, nil
 }
 
-func addAlternatives(ctx context.Context, tt *raptor.Timetable, sources, targets []int32, found []raptor.Journey, limit int32, base raptor.Options, wanted int) []raptor.Journey {
+func addAlternatives(ctx context.Context, tt *raptor.Timetable, sources, targets []int32, found []raptor.Journey, limit int32, base raptor.Options, wanted int, rank ranking) []raptor.Journey {
 	maxAlternatives := altPer3Wanted * wanted / 3
 	maxAltSearches := altSearchesPerW * wanted
 	if len(found) == 0 {
@@ -475,7 +442,7 @@ func addAlternatives(ctx context.Context, tt *raptor.Timetable, sources, targets
 				}
 				key := tripSetKey(j)
 				if i, ok := bySet[key]; ok {
-					if betterOnSameTrips(j, found[i]) {
+					if rank.betterOnSameTrips(j, found[i]) {
 						found[i] = j
 					}
 					continue
@@ -520,29 +487,6 @@ func latestArrival(js []raptor.Journey) int32 {
 		latest = max(latest, j.Arr)
 	}
 	return latest
-}
-
-func walkSeconds(j raptor.Journey) int32 {
-	var w int32
-	for _, l := range j.Legs {
-		if l.Walk {
-			w += l.Arr - l.Dep
-		}
-	}
-	return w
-}
-
-func betterOnSameTrips(a, b raptor.Journey) bool {
-	if a.Arr != b.Arr {
-		return a.Arr < b.Arr
-	}
-	if wa, wb := walkSeconds(a), walkSeconds(b); wa != wb {
-		return wa < wb
-	}
-	if a.Legs[0].Dep != b.Legs[0].Dep {
-		return a.Legs[0].Dep > b.Legs[0].Dep
-	}
-	return len(a.Legs) < len(b.Legs)
 }
 
 func tripSetKey(j raptor.Journey) string {

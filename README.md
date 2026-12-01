@@ -251,8 +251,13 @@ Routing uses **RAPTOR** (Round-bAsed Public Transit Optimized Router).
     this minute is still offered.
   - Results are grouped by their set of trips as they come in, keeping the
     best of each group (rule 2). The count above is taken after grouping.
-- **Sorting** (rule 5) happens in the web layer
-  (`web.SortByEarliestArrival`).
+- **Criteria** (`internal/planner/criteria.go`). Generating candidates
+  (RAPTOR, planner iterations, alternatives) is separate from choosing and
+  ordering them. `planner.Criterion` selects how connections are compared;
+  there is one so far, `Fastest` (rules 1–7). For each criterion it defines:
+  - which connection wins on the same trips (rule 2);
+  - what is pruned after merging several start stations (rule 7);
+  - the final order (rule 5), applied by `planner.Sort` at the end of `Plan`.
 
 A typical query takes 5–40 ms.
 

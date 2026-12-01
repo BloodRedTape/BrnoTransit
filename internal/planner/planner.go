@@ -26,6 +26,14 @@ type Options struct {
 	Origin       *model.Point
 	Destination  *model.Point
 	Count        int
+	Criterion    Criterion
+}
+
+func (o Options) criterion() Criterion {
+	if o.Criterion == "" {
+		return Fastest
+	}
+	return o.Criterion
 }
 
 func pointLabel(label, fallback string) string {

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"html/template"
 	"math"
-	"sort"
 	"time"
 
 	"brnotransport/internal/model"
@@ -19,16 +18,6 @@ var funcs = template.FuncMap{
 		}
 		return many
 	},
-}
-
-func SortByEarliestArrival(js []model.Journey) {
-	sort.SliceStable(js, func(i, k int) bool {
-		ai, ak := js[i].Arrival(), js[k].Arrival()
-		if !ai.Equal(ak) {
-			return ai.Before(ak)
-		}
-		return js[i].Departure().Before(js[k].Departure())
-	})
 }
 
 type resultsPage struct {
