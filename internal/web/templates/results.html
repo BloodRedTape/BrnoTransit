@@ -14,16 +14,16 @@
     {{template "endpoint-fields" .From}}
     {{template "endpoint-fields" .To}}
     <input type="hidden" name="n" value="{{.Count}}">
-    <label class="switch" title="Also show slightly slower connections that change to a different line">
-      <input type="checkbox" name="alt" value="1" role="switch" data-autosubmit{{if .Alternatives}} checked{{end}}>
-      <span class="switch-track" aria-hidden="true"></span>
-      <span>Alternatives</span>
+    <label class="toggle-chip" title="Also show slightly slower connections that change to a different line">
+      <input type="checkbox" name="alt" value="1" data-autosubmit{{if .Alternatives}} checked{{end}}>
+      <span><span class="tc-icon tc-off">{{template "icon-plus"}}</span><span class="tc-icon tc-on">{{template "icon-check"}}</span>Alternatives</span>
     </label>
     <noscript><button type="submit" class="alt-apply">Apply</button></noscript>
   </form>
 </div>
+<div class="results-progress" id="results-progress" aria-hidden="true"></div>
 
-<div id="journeys">
+<div id="journeys" aria-live="polite">
 {{range .Journeys}}
 <article class="card journey">
   <div class="journey-head">

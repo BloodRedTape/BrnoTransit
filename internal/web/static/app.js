@@ -1231,43 +1231,97 @@ if ("serviceWorker" in navigator) {
 function initResults() {
   const list = document.getElementById("journeys");
   if (!list) return;
-  let busy = false;
+  const form = document.getElementById("results-form");
+  const controls = document.querySelector(".results-controls");
+  const progress = document.getElementById("results-progress");
+  let pending = null;
+  let changed = null;
 
-  const load = async (url, button) => {
-    if (busy) return;
-    busy = true;
-    button.classList.add("busy");
-    const isMore = button.classList.contains("more-link");
-    const label = button.textContent;
-    if (isMore) button.textContent = "Loading…";
+  const syncHref = (doc, selector) => {
+    const fresh = doc.querySelector(selector);
+    const own = document.querySelector(selector);
+    if (fresh && own) own.setAttribute("href", fresh.getAttribute("href"));
+  };
+
+  const showError = (url, trigger) => {
+    const p = Object.assign(document.createElement("p"), { className: "card empty results-error", role: "alert" });
+    const retry = Object.assign(document.createElement("button"), { type: "button", className: "accent", textContent: "Try again" });
+    retry.addEventListener("click", () => load(url, trigger.isConnected ? trigger : document.querySelector(".refresh"), true));
+    p.append(Object.assign(document.createElement("span"), { textContent: "Couldn't load connections." }), retry);
+    list.replaceChildren(p);
+  };
+
+  const settle = (p) => {
+    if (p.label != null) p.trigger.textContent = p.label;
+    if (pending !== p) {
+      if (pending?.trigger !== p.trigger) p.trigger.classList.remove("busy");
+      return;
+    }
+    pending = null;
+    p.trigger.classList.remove("busy");
+    list.classList.remove("stale");
+    list.removeAttribute("aria-busy");
+    progress?.classList.remove("active");
+  };
+
+  const load = async (url, trigger, dim) => {
+    if (pending && pending.url === url) return;
+    pending?.ctrl.abort();
+    const p = { url, trigger, ctrl: new AbortController(), label: null };
+    pending = p;
+    trigger.classList.add("busy");
+    if (trigger.classList.contains("more-link")) {
+      p.label = trigger.textContent;
+      trigger.textContent = "Loading more…";
+    }
+    list.classList.toggle("stale", dim);
+    list.setAttribute("aria-busy", "true");
+    progress?.classList.add("active");
     try {
-      const res = await fetch(url, { headers: { Accept: "text/html" } });
+      const res = await fetch(url, { headers: { Accept: "text/html" }, signal: p.ctrl.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
       const fresh = doc.getElementById("journeys");
       if (!fresh) throw new Error("no results in response");
+      if (pending !== p) return;
       list.replaceChildren(...fresh.childNodes);
       const n = doc.querySelector('.alt-form input[name="n"]');
-      const current = document.querySelector('.alt-form input[name="n"]');
+      const current = form?.querySelector('input[name="n"]');
       if (n && current) current.value = n.value;
-      const refresh = doc.querySelector(".refresh");
-      const own = document.querySelector(".refresh");
-      if (refresh && own) own.setAttribute("href", refresh.getAttribute("href"));
+      syncHref(doc, ".refresh");
+      syncHref(doc, ".back");
       history.replaceState(null, "", url);
     } catch (e) {
+      if (p.ctrl.signal.aborted || pending !== p) return;
       console.warn("results:", e);
-      location.href = url;
+      showError(url, trigger);
     } finally {
-      busy = false;
-      button.classList.remove("busy");
-      if (isMore) button.textContent = label;
+      settle(p);
     }
   };
+
+  controls?.addEventListener("change", (e) => {
+    changed = e.target.closest(".segment, .toggle-chip");
+  }, true);
+
+  form?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const params = new URLSearchParams(new FormData(form));
+    load(`${form.action}?${params}`, changed || form, true);
+    changed = null;
+  });
 
   document.addEventListener("click", (e) => {
     const a = e.target.closest(".more-link, .refresh");
     if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    load(a.href, a);
+    load(a.href, a, a.classList.contains("refresh"));
+  });
+
+  window.addEventListener("pageshow", (e) => {
+    if (!e.persisted || !pending) return;
+    const p = pending;
+    p.ctrl.abort();
+    settle(p);
   });
 }
